@@ -90,7 +90,8 @@ jobs:
             -e ENVIRONMENT=test -e ANALYSIS_WORKER_ENABLED=false incident-response-api:ci
           trap 'docker logs incident-ci; docker rm -f incident-ci' EXIT
           base=http://127.0.0.1:18080
-          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused "$base/health/ready"
+          curl -fsS --max-time 3 --retry 20 --retry-delay 1 --retry-all-errors \
+            "$base/health/ready" | jq -e '.status == "ready"'
           curl -fsS "$base/health/live" | jq -e '.status == "alive"'
           curl -fsS "$base/ui/index.html" | grep -F 'const API_BASE = window.location.origin;'
           token=$(curl -fsS -H 'Content-Type: application/json' \

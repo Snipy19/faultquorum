@@ -2,8 +2,12 @@
 
 import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
 
 import db.database as database
+from services import analysis_worker
 from services.analysis_worker import AnalysisWorker
 
 
@@ -30,3 +34,21 @@ def test_running_worker_stops_without_saving_incident_after_cancel(tmp_path, mon
     assert job["events"][-1]["type"] == "cancelled"
     assert job["metrics"]["execution_duration_ms"] >= 0
     assert database.get_all_incidents("owner") == []
+
+
+def test_worker_resumes_polling_after_postgres_disconnect(monkeypatch):
+    psycopg = pytest.importorskip("psycopg")
+    worker = AnalysisWorker(poll_seconds=0)
+    monkeypatch.setattr(analysis_worker, "requeue_stale_analysis_jobs", Mock())
+    job = {"id": "pending-job"}
+    claim = Mock(side_effect=[psycopg.OperationalError("test disconnect"), job])
+    monkeypatch.setattr(analysis_worker, "claim_next_analysis_job", claim)
+    handled = []
+
+    def execute(claimed):
+        handled.append(claimed)
+        worker.stop()
+
+    monkeypatch.setattr(worker, "_execute", execute)
+    worker._run()
+    assert handled == [job]

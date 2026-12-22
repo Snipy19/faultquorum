@@ -23,6 +23,13 @@ from db.database import (
 )
 from utils.telemetry import finish_run, start_run
 
+try:
+    from psycopg import OperationalError as PostgresOperationalError
+except ImportError:
+    QUEUE_CONNECTION_ERRORS = (sqlite3.OperationalError,)
+else:
+    QUEUE_CONNECTION_ERRORS = (sqlite3.OperationalError, PostgresOperationalError)
+
 
 class AnalysisWorker:
     def __init__(self, poll_seconds: float = 0.5):
@@ -55,17 +62,15 @@ class AnalysisWorker:
                     requeue_stale_analysis_jobs()
                     next_recovery_check = time.monotonic() + 60
                 job = claim_next_analysis_job()
-            except sqlite3.OperationalError as exc:
-                # A deployment may briefly point at a database before its
-                # migration has run. Keep the worker alive and retry instead
-                # of losing the queue thread to an unhandled exception.
+                if job is None:
+                    self._stop.wait(self.poll_seconds)
+                    continue
+                self._execute(job)
+            except QUEUE_CONNECTION_ERRORS as exc:
+                # Temporary persistence failures can occur during either claim
+                # or finalization. Leave the durable job for lease recovery.
                 print(f"[JOBS] Queue unavailable; retrying: {type(exc).__name__}")
                 self._stop.wait(self.poll_seconds)
-                continue
-            if job is None:
-                self._stop.wait(self.poll_seconds)
-                continue
-            self._execute(job)
 
     @staticmethod
     def _execute(job: dict) -> None:
