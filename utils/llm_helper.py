@@ -9,7 +9,7 @@ the queue to reduce rate-limit pressure during large investigator fan-outs.
 import time
 import threading
 import logging
-from groq import RateLimitError, APIError
+from groq import APIConnectionError, APIStatusError
 from utils.telemetry import record_llm_attempt
 
 # At most three Groq calls run concurrently; additional calls wait in the queue.
@@ -20,14 +20,14 @@ _logger = logging.getLogger("incident_response")
 def invoke_with_retry(
     llm,
     prompt: str,
-    max_retries: int = 6,
-    base_delay: float = 3.0,
+    max_retries: int = 3,
+    base_delay: float = 1.0,
     telemetry_id: str | None = None,
 ):
     """
     llm: ChatGroq instance
     prompt: prompt to send
-    max_retries: number of retries after a transient failure
+    max_retries: total attempts, including the first call
     base_delay: initial retry delay in seconds
     """
     # Hold the semaphore across retries so a rate-limited call does not allow
@@ -58,7 +58,7 @@ def invoke_with_retry(
                     f" {usage_fields}" if usage_fields else "",
                 )
                 return response
-            except (RateLimitError, APIError) as e:
+            except (APIConnectionError, APIStatusError) as e:
                 duration_ms = round((time.perf_counter() - started) * 1000, 1)
                 record_llm_attempt(
                     telemetry_id,
@@ -68,16 +68,19 @@ def invoke_with_retry(
                     success=False,
                     model=_model_name(llm),
                 )
-                if attempt == max_retries - 1:
+                transient = isinstance(e, APIConnectionError) or (
+                    e.status_code in {408, 409, 429} or e.status_code >= 500
+                )
+                if not transient or attempt == max_retries - 1:
                     _logger.warning(
-                        "llm_call_failed attempt=%s duration_ms=%.1f error=%s retries_exhausted=true",
+                        "llm_call_failed attempt=%s duration_ms=%.1f error=%s",
                         attempt + 1,
                         duration_ms,
                         type(e).__name__,
                     )
                     raise
 
-                wait_time = base_delay * (2 ** attempt)  # 3s, 6s, 12s, 24s, 48s...
+                wait_time = base_delay * (2 ** attempt)
                 _logger.warning(
                     "llm_call_retry attempt=%s duration_ms=%.1f error=%s "
                     "backoff_seconds=%.1f max_retries=%s",

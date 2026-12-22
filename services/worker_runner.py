@@ -3,12 +3,17 @@
 import signal
 import threading
 
-from db.database import init_db
+from db import database
 from services.analysis_worker import start_analysis_worker, stop_analysis_worker
+from utils.runtime_config import environment, groq_settings
 
 
 def main() -> None:
-    init_db()
+    if environment() == "production":
+        if not database.DATABASE_URL.startswith(("postgres://", "postgresql://")):
+            raise RuntimeError("DATABASE_URL must point to PostgreSQL in production")
+        groq_settings()
+    database.init_db()
     stop_requested = threading.Event()
 
     def request_stop(_signum, _frame):

@@ -289,9 +289,7 @@
 </div>
 
 <script>
-    const API_BASE = window.location.port === "8000"
-        ? window.location.origin
-        : "http://127.0.0.1:8000";
+    const API_BASE = window.location.origin;
     let activeIncidentId = null;
     let activeJobId = null;
     let pendingSubmission = null;
@@ -555,7 +553,10 @@
             });
 
             if (handleAuthError(response)) return;
-            if (!response.ok) throw new Error(`Server returned ${response.status}`);
+            if (!response.ok) {
+                const failure = await response.json().catch(() => ({}));
+                throw new Error(typeof failure.detail === "string" ? failure.detail : `Server returned ${response.status}`);
+            }
             const queued = await response.json();
             activeJobId = queued.job_id;
             cancelButton.disabled = false;
@@ -619,7 +620,7 @@
             }
 
         } catch (err) {
-            errorMsg.textContent = "Error: " + err.message + " - confirm the backend is running on port 8000.";
+            errorMsg.textContent = err.message;
             errorMsg.style.display = "block";
         } finally {
             activeJobId = null;

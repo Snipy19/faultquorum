@@ -86,7 +86,7 @@ def test_production_config_rejects_incomplete_or_local_values(monkeypatch):
     with pytest.raises(RuntimeError, match="Missing required production configuration"):
         validate_runtime_config()
 
-    monkeypatch.setenv("JWT_SECRET_KEY", "production-test-secret")
+    monkeypatch.setenv("JWT_SECRET_KEY", "production-test-secret-for-configuration-validation")
     monkeypatch.setenv("DATABASE_URL", "sqlite:///unsafe.db")
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client")
@@ -101,14 +101,28 @@ def test_production_config_accepts_explicit_real_services(monkeypatch):
     from main import validate_runtime_config
 
     monkeypatch.setenv("ENVIRONMENT", "production")
-    monkeypatch.setenv("JWT_SECRET_KEY", "production-test-secret")
+    monkeypatch.setenv("JWT_SECRET_KEY", "production-test-secret-for-configuration-validation")
     monkeypatch.setenv("DATABASE_URL", "postgresql://db.example.com/incident")
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_MODEL", "test-model")
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client")
     monkeypatch.setenv("EMAIL_ADDRESS", "alerts@example.com")
     monkeypatch.setenv("EMAIL_APP_PASSWORD", "test-app-password")
     monkeypatch.setenv("CORS_ORIGINS", "https://console.example.com")
     validate_runtime_config()
+
+
+@pytest.mark.parametrize("path", ["/analyze", "/analyze/jobs", "/analyze/stream"])
+def test_production_rejects_load_test_before_queueing(api_client, monkeypatch, path):
+    account = create_account(api_client, "produser", "produser@example.com")
+    monkeypatch.setenv("ENVIRONMENT", " Production ")
+    response = api_client.post(
+        path,
+        headers={"Authorization": f"Bearer {account['access_token']}"},
+        json={"raw_log": "ERROR database timeout", "agent_mode": "load_test", "target_agent_count": 3},
+    )
+    assert response.status_code == 403
+    assert api_client.get("/analyze/metrics").json()["total_analyses"] == 0
 
 
 def test_liveness_and_readiness_probes_are_real(api_client: TestClient):

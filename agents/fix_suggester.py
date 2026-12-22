@@ -2,12 +2,12 @@
 FIX SUGGESTER AGENT
 """
 
-import os
 import json
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from state import IncidentState
 from utils.llm_helper import invoke_with_retry
+from utils.runtime_config import groq_settings
 from utils.guardrails import (
     CERTAINTY_LEVELS,
     clean_model_text,
@@ -18,11 +18,10 @@ from utils.guardrails import (
 load_dotenv()
 
 llm = ChatGroq(
-    model="openai/gpt-oss-20b",
     temperature=0,
     max_tokens=2048,
     reasoning_effort="low",
-    api_key=os.getenv("GROQ_API_KEY")
+    **groq_settings(),
 )
 
 CONFIDENCE_THRESHOLD = 0.5

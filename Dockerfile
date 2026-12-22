@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir -r requirements-runtime.txt
 
 COPY auth.py graph.py main.py state.py pytest.ini ./
 COPY agents ./agents
-COPY db ./db
+COPY db/database.py ./db/database.py
 COPY services ./services
 COPY frontend ./frontend
 COPY utils ./utils
@@ -36,4 +36,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '8000') + '/health/ready', timeout=3)"
 
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT}"]

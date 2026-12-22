@@ -2,22 +2,21 @@
 INVESTIGATOR AGENT (RAG-integrated)
 """
 
-import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from state import IncidentState, InvestigationFinding
 from vectorstore.retriever import retrieve_similar_patterns
 from utils.llm_helper import invoke_with_retry
+from utils.runtime_config import groq_settings
 from utils.guardrails import parse_investigator_output
 
 load_dotenv()
 
 llm = ChatGroq(
-    model="openai/gpt-oss-20b",
     temperature=0,
     max_tokens=2048,
     reasoning_effort="low",
-    api_key=os.getenv("GROQ_API_KEY")
+    **groq_settings(),
 )
 
 

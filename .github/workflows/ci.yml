@@ -77,6 +77,32 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
+          load: true
           tags: incident-response-api:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test the built image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name incident-ci -p 127.0.0.1:18080:8000 \
+            -e ENVIRONMENT=test -e ANALYSIS_WORKER_ENABLED=false incident-response-api:ci
+          trap 'docker logs incident-ci; docker rm -f incident-ci' EXIT
+          base=http://127.0.0.1:18080
+          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused "$base/health/ready"
+          curl -fsS "$base/health/live" | jq -e '.status == "alive"'
+          curl -fsS "$base/ui/index.html" | grep -F 'const API_BASE = window.location.origin;'
+          token=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"ci_smoke","email":"ci_smoke@example.com","password":"ContainerTest123!"}' \
+            "$base/signup" | jq -er '.access_token')
+          echo "::add-mask::$token"
+          submit() {
+            curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+              -H 'Idempotency-Key: ci-smoke-submission' \
+              -d '{"raw_log":"ERROR checkout-api database connection timeout after 30s"}' "$base/analyze/jobs"
+          }
+          job=$(submit | jq -er '.job_id')
+          submit | jq -e --arg job "$job" '.job_id == $job and .replayed'
+          curl -fsS -X DELETE -H "Authorization: Bearer $token" "$base/analyze/jobs/$job" \
+            | jq -e '.status == "cancelled"'

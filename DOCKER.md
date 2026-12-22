@@ -100,3 +100,25 @@ same key and request body when retrying an uncertain submission: the API
 returns the existing job ID rather than scheduling another analysis. A key
 reused with different input returns HTTP 409. Keys are scoped to each account
 and stored as hashes. The browser generates a fresh key for each new analysis.
+
+## AWS staging handoff
+
+1. Begin with one API task using the embedded worker and a fresh staging
+   PostgreSQL database. Keep the SQLite database as the local development data
+   source. Configure the service health check to use `/health/ready` and set
+   `ENVIRONMENT=production`. Keep task access restricted to the load balancer
+   and configure `FORWARDED_ALLOW_IPS` for only the trusted proxy addresses.
+2. Supply the generated JWT secret, database URL, Groq key and model, Google
+   client ID, SMTP credentials, and HTTPS CORS origin through deployment
+   configuration and a secret manager. Register the staging origin with Google.
+   Allow outbound access to Groq, Google, the embedding model repository, and
+   the configured SMTP endpoint. The embedding model initializes on the first
+   retrieval and can make a cold analysis slower.
+3. Verify the API and UI over HTTPS, a real analysis through Groq and FAISS,
+   browser sign-in and OTP delivery, report export, cancellation, and retrying
+   the same submission. Compare queue wait, provider errors, and memory before
+   increasing concurrency. CI exercises the built image with a disposable
+   SQLite database and checks PostgreSQL compatibility separately.
+4. Keep the previous image available for rollback. Production traffic, local
+   data migration, and multiple worker replicas each require a separate rollout
+   decision. Run benchmarks against a controlled non-production environment.

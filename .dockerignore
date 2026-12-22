@@ -13,6 +13,9 @@ __pycache__
 tests
 reports
 db/incidents.db
+db/*.db-*
+db/*.sqlite*
+future.md
 Outh.json
 Dockerfile
 docker-compose.yml

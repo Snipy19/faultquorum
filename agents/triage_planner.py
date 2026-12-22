@@ -7,7 +7,6 @@ the dynamic fan-out behavior.
 """
 
 import json
-import os
 
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
@@ -21,15 +20,15 @@ from utils.agent_planning import (
 )
 from utils.guardrails import clean_model_text, parse_json_object
 from utils.llm_helper import invoke_with_retry
+from utils.runtime_config import groq_settings
 
 load_dotenv()
 
 llm = ChatGroq(
-    model="openai/gpt-oss-20b",
     temperature=0,
     max_tokens=4096,
     reasoning_effort="low",
-    api_key=os.getenv("GROQ_API_KEY"),
+    **groq_settings(),
 )
 
 

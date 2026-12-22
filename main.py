@@ -16,6 +16,8 @@ import hashlib
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+from ipaddress import ip_address
 from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
@@ -49,6 +51,7 @@ from utils.report_export import build_markdown, build_text, build_pdf
 from utils.evidence import compact_repeated_events
 from utils.guardrails import generated_report_input_reason, redact_sensitive_data
 from services.analysis_worker import start_analysis_worker
+from utils.runtime_config import environment, integer_setting, groq_settings
 
 
 logger = logging.getLogger("incident_response")
@@ -71,7 +74,12 @@ def analysis_worker_enabled() -> bool:
 
 def validate_runtime_config() -> None:
     """Fail fast on unsafe production configuration, without restricting local runs."""
-    if os.getenv("ENVIRONMENT", "development").strip().lower() != "production":
+    mode = environment()
+    integer_setting("LOGIN_RATE_LIMIT_PER_15_MIN", 10, 1, 10000)
+    integer_setting("LOGIN_IP_RATE_LIMIT_PER_15_MIN", 60, 1, 10000)
+    integer_setting("ANALYSIS_RATE_LIMIT_PER_HOUR", 20, 1, 10000)
+    integer_setting("GOOGLE_CLOCK_SKEW_SECONDS", 5, 0, 60)
+    if mode != "production":
         return
 
     required = {
@@ -93,9 +101,27 @@ def validate_runtime_config() -> None:
     if not database_url.startswith(("postgres://", "postgresql://")):
         raise RuntimeError("DATABASE_URL must point to PostgreSQL in production")
 
-    origins = [origin.strip().lower() for origin in required["CORS_ORIGINS"].split(",")]
-    if "*" in origins or any("localhost" in origin or "127.0.0.1" in origin for origin in origins):
-        raise RuntimeError("CORS_ORIGINS must contain only real production origins")
+    secret = required["JWT_SECRET_KEY"]
+    if len(secret) < 32 or secret == "replace-with-a-long-random-secret":
+        raise RuntimeError("JWT_SECRET_KEY must be a generated secret of at least 32 characters in production")
+    for value in required["CORS_ORIGINS"].split(","):
+        try:
+            origin = urlsplit(value.strip())
+            host = origin.hostname or ""
+            try:
+                address = ip_address(host)
+                local = address.is_loopback or address.is_unspecified
+            except ValueError:
+                local = host.rstrip(".").endswith(".localhost") or host.rstrip(".") == "localhost"
+            valid = (origin.scheme == "https" and bool(host) and not local
+                     and "*" not in host and not any(c.isspace() for c in host)
+                     and origin.username is None and not origin.path and not origin.query
+                     and not origin.fragment and (origin.port is None or origin.port > 0))
+        except ValueError:
+            valid = False
+        if not valid:
+            raise RuntimeError("CORS_ORIGINS must contain HTTPS origins without paths in production")
+    groq_settings()
 
 
 validate_runtime_config()
@@ -169,7 +195,7 @@ app.add_middleware(
         if origin.strip()
     ],
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
     allow_credentials=True,
 )
 
@@ -188,7 +214,7 @@ def _set_auth_cookie(response: Response, token: str) -> None:
         value=token,
         max_age=TOKEN_EXPIRE_HOURS * 60 * 60,
         httponly=True,
-        secure=os.getenv("ENVIRONMENT", "development").lower() == "production",
+        secure=environment() == "production",
         samesite="lax",
         path="/",
     )
@@ -276,8 +302,8 @@ def _request_client_key(request: Request) -> str:
 
 def enforce_login_rate_limit(username: str, request: Request) -> None:
     """Limit both account-targeted and single-client credential guessing."""
-    per_user = int(os.getenv("LOGIN_RATE_LIMIT_PER_15_MIN", "10"))
-    per_client = int(os.getenv("LOGIN_IP_RATE_LIMIT_PER_15_MIN", "60"))
+    per_user = integer_setting("LOGIN_RATE_LIMIT_PER_15_MIN", 10, 1, 10000)
+    per_client = integer_setting("LOGIN_IP_RATE_LIMIT_PER_15_MIN", 60, 1, 10000)
     client_key = _request_client_key(request)
     allowed_user = consume_rate_limit(f"login-user:{username}", per_user, 900)
     allowed_client = consume_rate_limit(f"login-ip:{client_key}", per_client, 900)
@@ -346,7 +372,7 @@ def google_login(request: GoogleLoginRequest, response: Response, http_request: 
             # Small tolerance for normal host/container clock drift. Issuer,
             # audience, signature, and expiry validation remain enabled.
             clock_skew_in_seconds=min(
-                max(int(os.getenv("GOOGLE_CLOCK_SKEW_SECONDS", "5")), 0),
+                integer_setting("GOOGLE_CLOCK_SKEW_SECONDS", 5, 0, 60),
                 30,
             ),
         )
@@ -629,6 +655,8 @@ def analysis_metrics(current_user: dict = Depends(get_current_user)):
 
 def build_initial_state(request: LogRequest, telemetry_id: str | None = None) -> dict:
     """Validate mode-specific input and create a sanitized graph state."""
+    if request.agent_mode == "load_test" and environment() == "production":
+        raise HTTPException(status_code=403, detail="Load test mode is disabled in production")
     if request.agent_mode == "load_test" and request.target_agent_count is None:
         raise HTTPException(
             status_code=422,
@@ -663,13 +691,10 @@ def build_initial_state(request: LogRequest, telemetry_id: str | None = None) ->
 
 def enforce_analysis_rate_limit(current_user: dict) -> None:
     """Protect the costly LLM path with a deployment-configurable quota."""
-    try:
-        limit = int(os.getenv("ANALYSIS_RATE_LIMIT_PER_HOUR", "20"))
-    except ValueError:
-        limit = 20
+    limit = integer_setting("ANALYSIS_RATE_LIMIT_PER_HOUR", 20, 1, 10000)
     if not consume_rate_limit(
         f"analysis:{current_user['user_id']}",
-        limit=max(limit, 1),
+        limit=limit,
         window_seconds=60 * 60,
     ):
         raise HTTPException(

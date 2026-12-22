@@ -48,8 +48,12 @@ class AnalysisWorker:
             self._thread.join(timeout=2)
 
     def _run(self) -> None:
+        next_recovery_check = 0.0
         while not self._stop.is_set():
             try:
+                if time.monotonic() >= next_recovery_check:
+                    requeue_stale_analysis_jobs()
+                    next_recovery_check = time.monotonic() + 60
                 job = claim_next_analysis_job()
             except sqlite3.OperationalError as exc:
                 # A deployment may briefly point at a database before its
@@ -200,7 +204,6 @@ _worker = AnalysisWorker()
 
 
 def start_analysis_worker() -> None:
-    requeue_stale_analysis_jobs()
     _worker.start()
 
 
