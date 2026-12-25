@@ -18,6 +18,8 @@ import db.database as database
 @pytest.fixture()
 def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Create a real FastAPI client backed by a fresh temporary database."""
+    # Route tests own the queued job state. Worker execution is covered separately.
+    monkeypatch.setenv("ANALYSIS_WORKER_ENABLED", "false")
     monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "api-test.db"))
     database.init_db()
 
