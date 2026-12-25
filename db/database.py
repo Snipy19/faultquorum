@@ -151,6 +151,16 @@ def init_db():
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS signup_verifications (
+                id TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                email TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                otp TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS analysis_jobs (
                 id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
@@ -271,6 +281,48 @@ def _otp_digest(otp: str) -> str:
     secret = os.getenv("OTP_HASH_SECRET") or os.getenv("JWT_SECRET_KEY") or "local-otp-secret"
     digest = hmac.new(secret.encode("utf-8"), otp.encode("utf-8"), hashlib.sha256)
     return _OTP_HASH_PREFIX + digest.hexdigest()
+
+
+def save_signup_verification(challenge_id, username, email, password_hash, otp, expires_at, prune_before):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM signup_verifications WHERE expires_at < ?", (prune_before,))
+        conn.execute(
+            "INSERT INTO signup_verifications (id, username, email, password_hash, otp, expires_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (challenge_id, username, email, password_hash, _otp_digest(otp), expires_at),
+        )
+
+
+def get_signup_verification(challenge_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM signup_verifications WHERE id = ?", (challenge_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def renew_signup_verification(challenge_id, record, otp, expires_at):
+    with get_connection() as conn:
+        result = conn.execute(
+            "UPDATE signup_verifications SET otp = ?, expires_at = ? "
+            "WHERE id = ? AND otp = ? AND expires_at = ?",
+            (_otp_digest(otp), expires_at, challenge_id, record["otp"], record["expires_at"]),
+        )
+        return result.rowcount == 1
+
+
+def complete_signup_verification(challenge_id, record, user_id, now):
+    with get_connection() as conn:
+        consumed = conn.execute(
+            "DELETE FROM signup_verifications WHERE id = ? AND otp = ? AND expires_at = ? AND expires_at > ?",
+            (challenge_id, record["otp"], record["expires_at"], now),
+        )
+        if consumed.rowcount != 1:
+            return "invalid"
+        created = conn.execute(
+            "INSERT INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT DO NOTHING",
+            (user_id, record["username"], record["email"], record["password_hash"], now),
+        )
+        return "created" if created.rowcount == 1 else "conflict"
 
 def save_otp(username: str, otp: str, expires_at: str):
     with get_connection() as conn:

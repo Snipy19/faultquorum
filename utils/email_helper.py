@@ -1,7 +1,7 @@
 """
 EMAIL HELPER
 --------------
-Send password-reset OTP emails through Gmail SMTP.
+Send account verification and password-reset codes through Gmail SMTP.
 """
 
 import os
@@ -14,7 +14,7 @@ EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
 EMAIL_APP_PASSWORD = os.getenv("EMAIL_APP_PASSWORD")
 
 
-def send_otp_email(to_email: str, otp: str):
+def send_otp_email(to_email: str, otp: str, *, signup: bool = False):
     # Gmail app passwords are loaded from environment variables; credentials
     # never belong in source code or the repository.
     if not EMAIL_ADDRESS or not EMAIL_APP_PASSWORD:
@@ -23,11 +23,13 @@ def send_otp_email(to_email: str, otp: str):
     msg = MIMEMultipart()
     msg["From"] = EMAIL_ADDRESS
     msg["To"] = to_email
-    msg["Subject"] = "Password Reset OTP - Incident Response Console"
+    purpose = "Signup verification" if signup else "Password reset"
+    msg["Subject"] = f"{purpose} code - Incident Response Console"
+    action = "verify your email address" if signup else "reset your password"
 
     body = f"""Hi,
 
-You requested to reset your password for Incident Response Console.
+You requested to {action} for Incident Response Console.
 
 Your OTP is: {otp}
 

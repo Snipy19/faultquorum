@@ -7,7 +7,7 @@ database keeps the tests isolated from the developer's local incident data.
 """
 
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,15 +26,32 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from main import app
 
     with TestClient(app) as client:
+        client.signup_codes = {}
+
+        def capture_signup_code(email, otp, *, signup=False):
+            if signup:
+                client.signup_codes[email] = otp
+            else:
+                raise OSError("SMTP unavailable in this test")
+
+        monkeypatch.setattr("main.send_otp_email", capture_signup_code)
         yield client
 
 
-def create_account(client: TestClient, username: str, email: str):
-    """Create a test account through the public signup route."""
+def verify_account(client: TestClient, username: str, email: str):
+    """Create a test account through the public signup and OTP routes."""
     response = client.post(
         "/signup",
         json={"username": username, "email": email, "password": "StrongPass123!"},
     )
+    assert response.status_code == 202
+    return client.post("/signup/verify", json={
+        "challenge_id": response.json()["challenge_id"], "otp": client.signup_codes[email],
+    })
+
+
+def create_account(client: TestClient, username: str, email: str):
+    response = verify_account(client, username, email)
     assert response.status_code == 200
     return response.json()
 
@@ -287,6 +304,58 @@ def test_signup_and_login_use_real_authentication(api_client: TestClient):
     assert body["access_token"]
 
 
+def test_signup_requires_email_verification_and_codes_are_single_use(api_client: TestClient):
+    credentials = {"username": "pending", "password": "StrongPass123!"}
+    email = "pending@example.com"
+    pending = api_client.post("/signup", json={**credentials, "email": email})
+    assert pending.status_code == 202
+    assert "set-cookie" not in pending.headers
+    assert database.get_user_by_username("pending") is None
+    assert api_client.post("/login", json=credentials).status_code == 401
+
+    code = api_client.signup_codes[email]
+    payload = {"challenge_id": pending.json()["challenge_id"], "otp": code}
+    wrong_code = "999999" if code != "999999" else "000000"
+    assert api_client.post("/signup/verify", json={**payload, "otp": wrong_code}).status_code == 400
+    assert api_client.post("/signup/verify", json=payload).status_code == 200
+    assert api_client.post("/signup/verify", json=payload).status_code == 400
+    assert api_client.post("/login", json=credentials).status_code == 200
+
+
+def test_signup_resend_replaces_expired_code(api_client: TestClient):
+    email = "resend@example.com"
+    pending = api_client.post("/signup", json={
+        "username": "resend", "email": email, "password": "StrongPass123!",
+    })
+    challenge = {"challenge_id": pending.json()["challenge_id"]}
+    code = api_client.signup_codes[email]
+    assert api_client.post("/signup/resend", json=challenge).status_code == 429
+    expired_at = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    with database.get_connection() as conn:
+        conn.execute("UPDATE signup_verifications SET expires_at = ? WHERE id = ?",
+                     (expired_at, challenge["challenge_id"]))
+        conn.execute("DELETE FROM rate_limits WHERE rate_key = ?", (f"signup-send-email:{email}",))
+    assert api_client.post("/signup/verify", json={**challenge, "otp": code}).status_code == 400
+    assert api_client.post("/signup/resend", json=challenge).status_code == 202
+    new_code = api_client.signup_codes[email]
+    if new_code != code:
+        assert api_client.post("/signup/verify", json={**challenge, "otp": code}).status_code == 400
+    assert api_client.post("/signup/verify", json={**challenge, "otp": new_code}).status_code == 200
+
+
+def test_signup_delivery_failure_does_not_create_account(api_client: TestClient, monkeypatch):
+    def fail_delivery(*args, **kwargs):
+        raise OSError("SMTP unavailable")
+
+    monkeypatch.setattr("main.send_otp_email", fail_delivery)
+    response = api_client.post("/signup", json={
+        "username": "nomail", "email": "nomail@example.com", "password": "StrongPass123!",
+    })
+    assert response.status_code == 503
+    assert "set-cookie" not in response.headers
+    assert database.get_user_by_username("nomail") is None
+
+
 def test_login_attempts_are_rate_limited(api_client: TestClient):
     """Repeated credential guesses receive a bounded generic response."""
     create_account(api_client, "login-limit", "login-limit@example.com")
@@ -304,10 +373,7 @@ def test_login_attempts_are_rate_limited(api_client: TestClient):
 
 def test_browser_auth_uses_httponly_cookie_and_logout_clears_it(api_client: TestClient):
     """The browser session works without exposing the JWT to JavaScript."""
-    response = api_client.post(
-        "/signup",
-        json={"username": "cookieuser", "email": "cookie@example.com", "password": "StrongPass123!"},
-    )
+    response = verify_account(api_client, "cookieuser", "cookie@example.com")
 
     assert response.status_code == 200
     cookie = response.headers["set-cookie"]

@@ -30,7 +30,9 @@ from google.auth.transport import requests as google_requests
 
 from db.database import (
     init_db, save_incident, get_all_incidents, get_incident_by_id, delete_incident,
-    create_user, get_user_by_username, get_user_by_email, update_user_password,
+    get_user_by_username, get_user_by_email, update_user_password,
+    save_signup_verification, get_signup_verification, renew_signup_verification,
+    complete_signup_verification,
     get_user_by_google_id, create_google_user,
     save_otp, get_otp, delete_otp, verify_otp, consume_otp,
     create_analysis_job, get_analysis_job, get_idempotent_analysis_job,
@@ -261,6 +263,14 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
+class SignupChallengeRequest(BaseModel):
+    challenge_id: uuid.UUID
+
+
+class SignupVerifyRequest(SignupChallengeRequest):
+    otp: str = Field(..., pattern=r"^[0-9]{6}$")
+
+
 class GoogleLoginRequest(BaseModel):
     id_token: str = Field(..., min_length=1, max_length=8192)
 
@@ -317,23 +327,86 @@ def enforce_login_rate_limit(username: str, request: Request) -> None:
 
 # ---------- AUTH ENDPOINTS (username/password) ----------
 
-@app.post("/signup")
-def signup(request: SignupRequest, response: Response):
+def enforce_signup_delivery_limits(email: str, request: Request):
+    if not consume_rate_limit(f"signup-send-ip:{_request_client_key(request)}", 20, 3600):
+        raise HTTPException(429, "Too many signup requests. Try again later.", headers={"Retry-After": "3600"})
+    if not consume_rate_limit(f"signup-send-email:{email.casefold()}", 1, 60):
+        raise HTTPException(429, "Wait at least one minute before requesting another code.", headers={"Retry-After": "60"})
+
+
+def send_signup_code(email: str, otp: str):
+    try:
+        send_otp_email(email, otp, signup=True)
+    except Exception as exc:
+        logger.warning("Signup email delivery failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "Could not send the verification email. Try again later.") from exc
+
+
+@app.post("/signup", status_code=202)
+def signup(request: SignupRequest, http_request: Request):
+    email = request.email.strip()
+    if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", email):
+        raise HTTPException(400, "Enter a valid email address.")
     if get_user_by_username(request.username):
         raise HTTPException(status_code=400, detail="Username already taken")
-    if get_user_by_email(request.email):
+    if get_user_by_email(email):
         raise HTTPException(status_code=400, detail="Email already registered")
     password_error = password_policy_error(request.password)
     if password_error:
         raise HTTPException(status_code=400, detail=password_error)
 
-    user_id = str(uuid.uuid4())
+    enforce_signup_delivery_limits(email, http_request)
+    challenge_id = str(uuid.uuid4())
+    otp = f"{secrets.randbelow(1_000_000):06d}"
     password_hash = hash_password(request.password)
-    create_user(user_id, request.username, request.email, password_hash)
+    send_signup_code(email, otp)
+    now = datetime.now(timezone.utc)
+    save_signup_verification(
+        challenge_id, request.username, email, password_hash, f"{challenge_id}:{otp}",
+        (now + timedelta(minutes=10)).isoformat(), (now - timedelta(days=1)).isoformat(),
+    )
+    return {"challenge_id": challenge_id}
 
-    token = create_access_token(user_id, request.username)
+
+@app.post("/signup/resend", status_code=202)
+def resend_signup_code(request: SignupChallengeRequest, http_request: Request):
+    challenge_id = str(request.challenge_id)
+    record = get_signup_verification(challenge_id)
+    now = datetime.now(timezone.utc)
+    if not record or datetime.fromisoformat(record["expires_at"]) < now - timedelta(days=1):
+        raise HTTPException(400, "Start signup again to get a new verification code.")
+    enforce_signup_delivery_limits(record["email"], http_request)
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    send_signup_code(record["email"], otp)
+    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+    if not renew_signup_verification(challenge_id, record, f"{challenge_id}:{otp}", expires_at):
+        raise HTTPException(409, "Signup changed. Try signing in or start signup again.")
+    return {"message": "Verification code sent."}
+
+
+@app.post("/signup/verify")
+def verify_signup_code(request: SignupVerifyRequest, response: Response, http_request: Request):
+    challenge_id = str(request.challenge_id)
+    if not consume_rate_limit(f"signup-verify-ip:{_request_client_key(http_request)}", 60, 900):
+        raise HTTPException(429, "Too many verification attempts. Try again later.", headers={"Retry-After": "900"})
+    record = get_signup_verification(challenge_id)
+    now = datetime.now(timezone.utc).isoformat()
+    if not record or record["expires_at"] <= now:
+        raise HTTPException(400, "Code expired or already used. Request a new code if needed.")
+    if not consume_rate_limit(f"signup-verify:{challenge_id}", 5, 600):
+        raise HTTPException(429, "Too many verification attempts. Try again in 10 minutes.", headers={"Retry-After": "600"})
+    if not verify_otp(record["otp"], f"{challenge_id}:{request.otp}"):
+        raise HTTPException(400, "Incorrect verification code.")
+
+    user_id = str(uuid.uuid4())
+    result = complete_signup_verification(challenge_id, record, user_id, now)
+    if result == "invalid":
+        raise HTTPException(400, "Code expired or already used. Request a new code if needed.")
+    if result == "conflict":
+        raise HTTPException(409, "Username or email already registered.")
+    token = create_access_token(user_id, record["username"])
     _set_auth_cookie(response, token)
-    return {"access_token": token, "token_type": "bearer", "username": request.username}
+    return {"access_token": token, "token_type": "bearer", "username": record["username"]}
 
 
 @app.post("/login")

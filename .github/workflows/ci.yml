@@ -94,9 +94,11 @@ jobs:
             "$base/health/ready" | jq -e '.status == "ready"'
           curl -fsS "$base/health/live" | jq -e '.status == "alive"'
           curl -fsS "$base/ui/index.html" | grep -F 'const API_BASE = window.location.origin;'
+          # The HTTP signup tests cover OTP. This smoke test uses a disposable account without SMTP.
+          docker exec incident-ci python -c 'import uuid; from auth import hash_password; from db.database import create_user; create_user(str(uuid.uuid4()), "ci_smoke", "ci_smoke@example.com", hash_password("ContainerTest123!"))'
           token=$(curl -fsS -H 'Content-Type: application/json' \
-            -d '{"username":"ci_smoke","email":"ci_smoke@example.com","password":"ContainerTest123!"}' \
-            "$base/signup" | jq -er '.access_token')
+            -d '{"username":"ci_smoke","password":"ContainerTest123!"}' \
+            "$base/login" | jq -er '.access_token')
           echo "::add-mask::$token"
           submit() {
             curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \

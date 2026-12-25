@@ -46,6 +46,13 @@ http://127.0.0.1:8000/health/ready
 The container healthcheck uses `/health/ready`; `/health/live` is a
 process-only liveness probe.
 
+New username/password accounts require an email verification code before
+creation. Set `EMAIL_ADDRESS` and `EMAIL_APP_PASSWORD` in the server's `.env`
+for the Gmail sender, then recreate the container to apply the settings.
+Sign up with an inbox you can access, check that login fails before
+verification, and enter the delivered code to confirm sign-in. Existing
+accounts can still sign in with their previous credentials.
+
 ## Publishing a release image
 
 The release workflow publishes a versioned image to GitHub Container Registry

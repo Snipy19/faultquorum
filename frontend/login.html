@@ -58,6 +58,7 @@
 
     <div class="error-msg" id="errorMsg"></div>
 
+    <div id="credentialsFields">
     <div id="googleSignInDiv"></div>
     <div class="divider">or</div>
 
@@ -80,17 +81,29 @@
         <span id="toggleText">Don't have an account?</span>
         <a id="toggleLink" onclick="toggleMode()">Create one</a>
     </div>
+    </div>
+
+    <form id="verificationForm" hidden>
+        <label for="signupCode">Verification code</label>
+        <input id="signupCode" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9]{6}" maxlength="6" required>
+        <button id="verifyBtn" type="submit">Verify email</button>
+        <button id="resendBtn" type="button" onclick="resendSignupCode()">Resend code</button>
+        <button type="button" onclick="window.location.reload()">Back to sign in</button>
+    </form>
 </div>
 
 <script>
     const API_BASE = window.location.origin;
     let mode = "login";
+    let signupChallenge = "";
 
     // Remove tokens left by pre-cookie versions of the UI. Current browser
     // sessions are authenticated only by the HttpOnly cookie.
     localStorage.removeItem("access_token");
 
     function toggleMode() {
+        if (document.getElementById("submitBtn").disabled) return;
         mode = mode === "login" ? "signup" : "login";
         document.getElementById("formTitle").textContent = mode === "login" ? "Sign In" : "Create Account";
         document.getElementById("submitBtn").textContent = mode === "login" ? "Sign In" : "Sign Up";
@@ -145,6 +158,16 @@
                 throw new Error(data.detail || "Something went wrong");
             }
 
+            if (mode === "signup") {
+                signupChallenge = data.challenge_id;
+                document.getElementById("password").value = "";
+                document.getElementById("credentialsFields").hidden = true;
+                document.getElementById("verificationForm").hidden = false;
+                document.getElementById("formTitle").textContent = "Verify your email";
+                document.getElementById("formSubtitle").textContent = "Enter the six-digit code sent to your email. It expires in 10 minutes.";
+                document.getElementById("signupCode").focus();
+                return;
+            }
             localStorage.setItem("username", data.username);
             window.location.href = "index.html";
 
@@ -155,6 +178,49 @@
             btn.disabled = false;
             btn.textContent = mode === "login" ? "Sign In" : "Sign Up";
         }
+    }
+
+    async function submitSignupVerification(button, action, body) {
+        const errorMsg = document.getElementById("errorMsg");
+        const buttons = [document.getElementById("verifyBtn"), document.getElementById("resendBtn")];
+        if (button.disabled) return;
+        buttons.forEach(control => { control.disabled = true; });
+        errorMsg.style.display = "none";
+        try {
+            const response = await fetch(`${API_BASE}/signup/${action}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ challenge_id: signupChallenge, ...body })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the verification code and try again.");
+            if (action === "verify") {
+                localStorage.setItem("username", data.username);
+                window.location.href = "index.html";
+                return;
+            }
+            const input = document.getElementById("signupCode");
+            input.value = "";
+            document.getElementById("formSubtitle").textContent = "A new code was sent. Enter the latest code from your inbox.";
+            input.focus();
+        } catch (err) {
+            errorMsg.textContent = err.message;
+            errorMsg.style.display = "block";
+        } finally {
+            buttons.forEach(control => { control.disabled = false; });
+        }
+    }
+
+    document.getElementById("verificationForm").addEventListener("submit", event => {
+        event.preventDefault();
+        submitSignupVerification(document.getElementById("verifyBtn"), "verify", {
+            otp: document.getElementById("signupCode").value
+        });
+    });
+
+    function resendSignupCode() {
+        submitSignupVerification(document.getElementById("resendBtn"), "resend", {});
     }
 
     function handleGoogleLogin(response) {
