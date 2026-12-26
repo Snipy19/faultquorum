@@ -8,6 +8,7 @@ from utils.guardrails import (
     parse_investigator_output,
     parse_json_object,
     redact_sensitive_data,
+    unverified_database_timeout_claim,
 )
 
 
@@ -149,3 +150,11 @@ def test_calibration_penalizes_operational_fix_risk():
     calibrated = calibrate_confidence(0.95, [0.84], 1, risk_penalty=0.05)
 
     assert calibrated == 0.74
+def test_sparse_database_timeout_does_not_establish_retries_or_pool_exhaustion():
+    log = "Checkout returned HTTP 503. PostgreSQL connection timed out after 30 seconds."
+    assert unverified_database_timeout_claim("Retry logic amplified latency.", log)
+    assert unverified_database_timeout_claim("Raise max_connections to prevent pool exhaustion.", log)
+    assert not unverified_database_timeout_claim(
+        "The connection pool was exhausted.", log + " Connection pool exhausted."
+    )
+    assert not unverified_database_timeout_claim("The cause of the timeout is unresolved.", log)

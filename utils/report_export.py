@@ -171,8 +171,10 @@ def _executive_summary(incident):
         word = "agent" if n == 1 else "agents"
         parts.append(f"{n} investigation {word} examined the incident in parallel "
                      f"({', '.join(_angles(incident))}).")
-    parts.append(f"The root cause was identified with {_pct(rc)} confidence ({_level(rc).lower()}) "
-                 f"and a remediation plan was proposed with {_pct(fc)} confidence ({_level(fc).lower()}).")
+    root_certainty = _clean_text(incident.get("root_cause_certainty") or "Inconclusive")
+    fix_certainty = _clean_text(incident.get("fix_certainty") or "Inconclusive")
+    parts.append(f"Root-cause assessment: {root_certainty} ({_pct(rc)} model estimate). "
+                 f"Remediation assessment: {fix_certainty} ({_pct(fc)} model estimate).")
     if incident.get("needs_human_review"):
         parts.append("The analysis was flagged for human review before any action is taken.")
     else:

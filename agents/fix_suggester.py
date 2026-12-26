@@ -13,6 +13,7 @@ from utils.guardrails import (
     clean_model_text,
     constrain_dns_remediation,
     parse_json_object,
+    unverified_database_timeout_claim,
 )
 
 load_dotenv()
@@ -84,6 +85,8 @@ Do not propose adding a service mesh, sidecar, cache layer, replica pool, or
 other new infrastructure unless the submitted evidence directly shows that the
 existing component is misconfigured or capacity-constrained. Do not treat a
 timeout as proof of a DNS, firewall, or network root cause.
+For a database timeout with an unverified cause, recommend checking pool usage,
+database connectivity, and retry telemetry before proposing configuration changes.
 Do not recommend a fix for a secondary symptom as if it resolves the primary
 incident. If the evidence cannot identify one cause, recommend diagnostic and
 containment steps instead of a permanent architecture change. Each proposed
@@ -140,8 +143,25 @@ Respond ONLY with a valid JSON object in this exact format, nothing else, no mar
             state["fix_missing_evidence"].append(
                 "Resolver health evidence before changing DNS infrastructure"
             )
+        if any(unverified_database_timeout_claim(item, raw_log) for item in (
+            suggested_fix, state["fix_confidence_reason"], *state["fix_evidence"],
+        )):
+            state["suggested_fix"] = (
+                "Check pool utilization and wait times, database reachability and health, "
+                "and application retry telemetry during the timeout window. "
+                "Use those results to decide whether any configuration change is warranted."
+            )
+            state["fix_certainty"] = "Inconclusive"
+            state["fix_confidence"] = min(state["fix_confidence"], 0.50)
+            state["fix_confidence_reason"] = "A timeout alone does not establish which change would help."
+            state["fix_evidence"] = ["The submitted log reports a database timeout."]
+            state["fix_missing_evidence"] = [
+                "Pool utilization, database connectivity and health, and retry telemetry"
+            ]
         state["needs_human_review"] = (
             state["fix_confidence"] < CONFIDENCE_THRESHOLD
+            or state["fix_certainty"] == "Inconclusive"
+            or state.get("root_cause_certainty") == "Inconclusive"
             or requires_human_review
         )
 

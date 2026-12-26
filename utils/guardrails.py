@@ -175,6 +175,24 @@ def constrain_investigator_causality(finding: str, evidence: str, angle: str) ->
     )
 
 
+def unverified_database_timeout_claim(claim: str, raw_log: str) -> bool:
+    """Flag unsupported retry and pool explanations for database timeouts."""
+    log = raw_log.casefold()
+    text = claim.casefold()
+    if not re.search(r"\b(?:postgres(?:ql)?|database|db)\b", log):
+        return False
+    if not re.search(r"\b(?:timeouts?|timed out)\b", log):
+        return False
+    mentions_retry = re.search(r"\bretr(?:y|ies|ied|ying)\b", text)
+    mentions_pool = re.search(r"\b(?:pool(?:s|ing)?|max_connections)\b", text)
+    retry_evidence = re.search(r"\b(?:retry attempt\s*[1-9]|retries exhausted|retried [1-9])\b", log)
+    pool_evidence = re.search(
+        r"\b(?:connection pool (?:is )?(?:exhausted|full|saturated)|"
+        r"pool exhaustion|too many (?:clients|connections))\b", log
+    )
+    return bool((mentions_retry and not retry_evidence) or (mentions_pool and not pool_evidence))
+
+
 def constrain_dns_remediation(suggested_fix: str, raw_log: str) -> tuple[str, bool]:
     """Keep DNS infrastructure changes conditional on resolver evidence."""
     recommendation = clean_model_text(suggested_fix).strip()
@@ -253,6 +271,13 @@ def parse_investigator_output(raw_output: str, angle: str, evidence: str) -> dic
     finding_text, causality_guarded = constrain_investigator_causality(
         finding.strip(), evidence, angle
     )
+    if unverified_database_timeout_claim(finding, evidence):
+        return {
+            **fallback,
+            "finding": "The log reports a database timeout. Its cause requires validation.",
+            "confidence_reason": "The log gives no direct support for the proposed timeout mechanism.",
+            "missing_evidence": ["Database connectivity, pool utilization, and application retry telemetry"],
+        }
     if causality_guarded:
         confidence = min(confidence, 0.35)
         certainty = "Inconclusive"

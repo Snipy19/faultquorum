@@ -14,6 +14,7 @@ from utils.guardrails import (
     clean_model_text,
     constrain_cross_service_causality,
     parse_json_object,
+    unverified_database_timeout_claim,
 )
 
 load_dotenv()
@@ -74,6 +75,8 @@ Evidence discipline:
 - If the evidence does not distinguish between competing causes, say so and
   choose "Inconclusive" rather than forcing a primary cause.
 - Every causal sentence must be supported by at least one listed evidence item.
+- A database timeout is a symptom. Only name retry behavior or pool exhaustion as
+  a contributor when the submitted log records direct evidence of that mechanism.
 
 Do not present a numeric score as a calibrated probability. Select one certainty
 level exactly: Confirmed, Strong hypothesis, or Inconclusive. Confirmed requires
@@ -137,6 +140,20 @@ Respond ONLY with a valid JSON object in this exact format, nothing else, no mar
             state["root_cause_alternatives"].append(
                 "A separate network, broker, cache, or consumer-capacity issue affecting those services"
             )
+        if any(unverified_database_timeout_claim(item, raw_log) for item in (
+            root_cause, state["root_cause_confidence_reason"], *state["root_cause_evidence"],
+        )):
+            state["root_cause"] = (
+                "The submitted log reports a database timeout. The underlying cause remains unresolved."
+            )
+            state["root_cause_certainty"] = "Inconclusive"
+            state["root_cause_confidence"] = min(state["root_cause_confidence"], 0.50)
+            state["root_cause_confidence_reason"] = "The log records the timeout but lacks evidence of its cause."
+            state["root_cause_evidence"] = ["The submitted log reports a database timeout."]
+            state["root_cause_missing_evidence"] = [
+                "Database connectivity, pool utilization, and application retry telemetry"
+            ]
+            state["root_cause_alternatives"] = []
     except (json.JSONDecodeError, KeyError, ValueError) as e:
         print(f"[AGGREGATOR AGENT] Structured response failed: {type(e).__name__}")
         state["root_cause"] = "Root-cause aggregation failed because the LLM response could not be parsed."
