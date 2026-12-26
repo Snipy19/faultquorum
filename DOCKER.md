@@ -67,7 +67,7 @@ git push origin v0.1.0
 The image is published as:
 
 ```text
-ghcr.io/snipy19/multi-agent-incident-response-system:v0.1.0
+ghcr.io/snipy19/faultquorum:v0.1.0
 ```
 
 AWS deployment is intentionally not claimed here. ECS/EKS service details,
