@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin | FaultQuorum</title>
+    <style>
+        :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
+        body { background: #0d1422; color: #e5edf8; margin: 0; }
+        main { max-width: 65rem; margin: auto; padding: 2rem 1rem; }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        a { color: #93c5fd; }
+        h1, h2 { margin: .5rem 0; }
+        section { margin: 1rem 0; padding: 1rem; background: #121d30; border: 1px solid #29374e; border-radius: .75rem; }
+        dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 1rem 0 0; }
+        dt, #status { color: #aabbd2; }
+        dd { margin: .25rem 0 0; font-size: 1.35rem; font-weight: 650; }
+        button { font: inherit; color: inherit; padding: .55rem .85rem; background: #1d4ed8; border: 0; border-radius: .5rem; cursor: pointer; }
+        button:disabled { opacity: .6; cursor: wait; }
+        #status[data-error] { color: #fca5a5; }
+        li { padding: .25rem 0; }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>FaultQuorum Admin</h1>
+        <a href="/ui/index.html">Back to dashboard</a>
+    </header>
+    <p id="status" role="status">Loading service status…</p>
+    <button id="refresh" type="button">Refresh now</button>
+    <div id="metrics" hidden>
+        <section>
+            <h2>Usage</h2>
+            <dl>
+                <div><dt>Active users · last 15 min</dt><dd id="active"></dd></div>
+                <div><dt>Total accounts</dt><dd id="accounts"></dd></div>
+                <div><dt>Stored reports</dt><dd id="reports"></dd></div>
+            </dl>
+        </section>
+        <section>
+            <h2>Service health</h2>
+            <dl>
+                <div><dt>API and database</dt><dd id="service"></dd></div>
+                <div><dt>Embedded worker</dt><dd id="worker"></dd></div>
+                <div><dt>App disk used</dt><dd id="disk"></dd></div>
+                <div><dt>Jobs queued</dt><dd id="queued"></dd></div>
+                <div><dt>Jobs running</dt><dd id="running"></dd></div>
+                <div><dt>Jobs failed</dt><dd id="failed"></dd></div>
+            </dl>
+        </section>
+        <section>
+            <h2>Recent analysis failures</h2>
+            <ul id="failures"></ul>
+        </section>
+    </div>
+</main>
+<script>
+    const statusLine = document.getElementById("status");
+    const metrics = document.getElementById("metrics");
+    const refreshButton = document.getElementById("refresh");
+    const show = (id, value) => { document.getElementById(id).textContent = value; };
+    const formatTime = value => new Date(value).toLocaleString();
+
+    async function refreshAdmin() {
+        if (refreshButton.disabled) return;
+        refreshButton.disabled = true;
+        try {
+            const response = await fetch("/admin/summary", { cache: "no-store" });
+            if (response.status === 401 || response.status === 403) {
+                throw new Error("Sign in with the authorized Google account to view this page.");
+            }
+            if (!response.ok) throw new Error("Service status is unavailable. Try refreshing.");
+            const data = await response.json();
+            show("active", data.active_users);
+            show("accounts", data.accounts);
+            show("reports", data.reports);
+            show("service", data.service);
+            show("worker", data.embedded_worker);
+            show("disk", `${Math.round(data.disk.used_bytes / data.disk.total_bytes * 100)}%`);
+            for (const state of ["queued", "running", "failed"]) show(state, data.jobs[state] ?? 0);
+            const failures = document.getElementById("failures");
+            failures.replaceChildren();
+            const entries = data.recent_failures.map(item => `${formatTime(item.completed_at)} · ${item.error_type}`);
+            for (const entry of entries.length ? entries : ["No failed jobs recorded."]) {
+                const row = document.createElement("li");
+                row.textContent = entry;
+                failures.append(row);
+            }
+            metrics.hidden = false;
+            delete statusLine.dataset.error;
+            statusLine.textContent = `Updated ${formatTime(data.refreshed_at)} · Refreshes every 30 seconds`;
+        } catch (error) {
+            metrics.hidden = true;
+            statusLine.dataset.error = "";
+            statusLine.textContent = error.message;
+        } finally {
+            refreshButton.disabled = false;
+        }
+    }
+
+    refreshButton.addEventListener("click", refreshAdmin);
+    setInterval(() => { if (!document.hidden) refreshAdmin(); }, 30000);
+    refreshAdmin();
+</script>
+</body>
+</html>

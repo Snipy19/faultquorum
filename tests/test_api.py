@@ -257,6 +257,47 @@ def test_google_config_uses_backend_environment(api_client, monkeypatch):
     }
 
 
+def test_admin_dashboard_requires_an_allowlisted_google_session(api_client, monkeypatch):
+    from auth import hash_password
+    from google.oauth2 import id_token as google_id_token
+
+    admin_email = "admin@example.com"
+    monkeypatch.setenv("ADMIN_GOOGLE_EMAIL", admin_email)
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "real-client-id.apps.googleusercontent.com")
+    assert api_client.get("/admin").status_code == 401
+    assert api_client.get("/admin/summary").status_code == 401
+    assert api_client.get("/ui/admin_console.html").status_code == 404
+
+    def verify_google(token, *_args, **_kwargs):
+        email = admin_email if token == "admin" else "other@example.com"
+        return {"sub": f"google-{token}", "email": email, "email_verified": True}
+
+    monkeypatch.setattr(google_id_token, "verify_oauth2_token", verify_google)
+    assert api_client.post("/auth/google", json={"id_token": "other"}).status_code == 200
+    assert api_client.get("/admin/summary").status_code == 403
+    assert api_client.get("/auth/session").json() == {"is_admin": False}
+
+    admin_login = api_client.post("/auth/google", json={"id_token": "admin"})
+    assert admin_login.status_code == 200
+    assert api_client.get("/admin").status_code == 200
+    assert api_client.get("/auth/session").json() == {"is_admin": True}
+    summary = api_client.get("/admin/summary")
+    assert summary.status_code == 200
+    assert summary.headers["cache-control"] == "no-store"
+    assert summary.json()["active_users"] == 2
+    assert summary.json()["accounts"] == 2
+    assert summary.json()["reports"] == 0
+    assert admin_email not in summary.text
+
+    username = admin_login.json()["username"]
+    database.update_user_password(username, hash_password("StrongPass123!"))
+    assert api_client.post("/login", json={
+        "username": username, "password": "StrongPass123!",
+    }).status_code == 200
+    assert api_client.get("/admin").status_code == 403
+    assert api_client.get("/admin/summary").status_code == 403
+
+
 def test_google_login_requires_verified_email_and_generates_unique_username(api_client, monkeypatch):
     """Google display names must not collide or bypass email verification."""
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "real-client-id.apps.googleusercontent.com")

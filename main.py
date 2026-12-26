@@ -14,13 +14,14 @@ import re
 import logging
 import hashlib
 import time
+import shutil
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from ipaddress import ip_address
 from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, Field
@@ -36,7 +37,7 @@ from db.database import (
     get_user_by_google_id, create_google_user,
     save_otp, get_otp, delete_otp, verify_otp, consume_otp,
     create_analysis_job, get_analysis_job, get_idempotent_analysis_job,
-    get_analysis_metrics_summary,
+    get_analysis_metrics_summary, get_admin_summary, record_user_activity,
     request_analysis_job_cancel,
     consume_rate_limit
 )
@@ -52,7 +53,7 @@ from utils.email_helper import send_otp_email
 from utils.report_export import build_markdown, build_text, build_pdf
 from utils.evidence import compact_repeated_events
 from utils.guardrails import generated_report_input_reason, redact_sensitive_data
-from services.analysis_worker import start_analysis_worker
+from services.analysis_worker import embedded_worker_is_running, start_analysis_worker
 from utils.runtime_config import environment, integer_setting, groq_settings
 
 
@@ -238,7 +239,63 @@ def get_current_user(
     payload = decode_access_token(token)
     if payload is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+    if configured_admin_email():
+        now = datetime.now(timezone.utc)
+        try:
+            record_user_activity(
+                payload["user_id"], now.isoformat(), (now - timedelta(minutes=1)).isoformat()
+            )
+        except Exception:
+            logger.warning("Could not record account activity")
     return payload
+
+
+def configured_admin_email() -> str:
+    return os.getenv("ADMIN_GOOGLE_EMAIL", "").strip().casefold()
+
+
+def is_admin_session(user: dict) -> bool:
+    configured = configured_admin_email()
+    return bool(configured and user.get("admin_google_email") == configured)
+
+
+def require_admin(user: dict = Depends(get_current_user)) -> None:
+    if not is_admin_session(user):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+
+
+@app.get("/auth/session")
+def session_capabilities(response: Response, user: dict = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"is_admin": is_admin_session(user)}
+
+
+@app.get("/admin", dependencies=[Depends(require_admin)], include_in_schema=False)
+def admin_page():
+    return FileResponse("admin_console.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/admin/summary", dependencies=[Depends(require_admin)])
+def admin_summary(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    now = datetime.now(timezone.utc)
+    try:
+        summary = get_admin_summary((now - timedelta(minutes=15)).isoformat())
+    except Exception:
+        logger.exception("Could not read the admin summary")
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+    disk = shutil.disk_usage(".")
+    return {
+        **summary,
+        "service": "ready",
+        "embedded_worker": (
+            "running" if embedded_worker_is_running()
+            else "stopped" if analysis_worker_enabled()
+            else "disabled"
+        ),
+        "disk": {"used_bytes": disk.used, "total_bytes": disk.total},
+        "refreshed_at": now.isoformat(),
+    }
 
 
 # ---------- REQUEST SCHEMAS ----------
@@ -457,7 +514,7 @@ def google_login(request: GoogleLoginRequest, response: Response, http_request: 
 
     google_id = idinfo["sub"]
     email = idinfo.get("email", "")
-    if not email or not idinfo.get("email_verified", False):
+    if not email or idinfo.get("email_verified") is not True:
         raise HTTPException(status_code=403, detail="A verified Google email is required")
     name = idinfo.get("name", email.split("@")[0])
 
@@ -484,7 +541,9 @@ def google_login(request: GoogleLoginRequest, response: Response, http_request: 
         user_id = user["id"]
         username = user["username"]
 
-    token = create_access_token(user_id, username)
+    configured = configured_admin_email()
+    admin_email = configured if email.casefold() == configured else None
+    token = create_access_token(user_id, username, admin_google_email=admin_email)
     _set_auth_cookie(response, token)
     return {"access_token": token, "token_type": "bearer", "username": username}
 

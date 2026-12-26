@@ -39,11 +39,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
-def create_access_token(user_id: str, username: str) -> str:
+def create_access_token(user_id: str, username: str, *, admin_google_email: str | None = None) -> str:
     # Use an explicit UTC timezone so token expiry remains correct across
     # machines and avoids the deprecated naive-UTC datetime API.
     expire = datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRE_HOURS)
     payload = {"sub": user_id, "username": username, "exp": expire}
+    if admin_google_email:
+        payload["admin_google_email"] = admin_google_email
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -51,6 +53,9 @@ def decode_access_token(token: str):
     """Verify a token and return user information, or None if invalid or expired."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return {"user_id": payload["sub"], "username": payload["username"]}
-    except JWTError:
+        user = {"user_id": payload["sub"], "username": payload["username"]}
+        if payload.get("admin_google_email"):
+            user["admin_google_email"] = payload["admin_google_email"]
+        return user
+    except (JWTError, KeyError):
         return None

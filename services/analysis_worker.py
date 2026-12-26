@@ -214,3 +214,7 @@ def start_analysis_worker() -> None:
 
 def stop_analysis_worker() -> None:
     _worker.stop()
+
+
+def embedded_worker_is_running() -> bool:
+    return _worker._thread is not None and _worker._thread.is_alive()

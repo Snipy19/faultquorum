@@ -143,6 +143,12 @@ def init_db():
             if column not in columns:
                 conn.execute(f"ALTER TABLE incidents ADD COLUMN {column} {column_type}")
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_activity (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                last_seen TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS password_reset_otps (
                 username TEXT PRIMARY KEY,
                 otp TEXT NOT NULL,
@@ -735,6 +741,48 @@ def fail_analysis_job(job_id: str, error: str, metrics: dict | None = None):
                 "UPDATE analysis_jobs SET metrics = ? WHERE id = ?",
                 (json.dumps(metrics), job_id),
             )
+
+
+def record_user_activity(user_id: str, seen_at: str, update_before: str) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            """INSERT INTO user_activity (user_id, last_seen)
+               SELECT id, ? FROM users WHERE id = ?
+               ON CONFLICT (user_id) DO UPDATE SET last_seen = excluded.last_seen
+               WHERE user_activity.last_seen < ?""",
+            (seen_at, user_id, update_before),
+        )
+
+
+def get_admin_summary(active_since: str) -> dict:
+    with get_connection() as conn:
+        counts = conn.execute(
+            """SELECT (SELECT COUNT(*) FROM users) AS accounts,
+                      (SELECT COUNT(*) FROM incidents) AS reports,
+                      (SELECT COUNT(*) FROM user_activity a JOIN users u ON a.user_id = u.id
+                       WHERE a.last_seen >= ?) AS active_users""",
+            (active_since,),
+        ).fetchone()
+        jobs = conn.execute(
+            "SELECT status, COUNT(*) AS total FROM analysis_jobs GROUP BY status"
+        ).fetchall()
+        failures = conn.execute(
+            """SELECT completed_at, error FROM analysis_jobs
+               WHERE status = 'failed' AND completed_at IS NOT NULL
+               ORDER BY completed_at DESC LIMIT 5"""
+        ).fetchall()
+
+    return {
+        **dict(counts),
+        "jobs": {row["status"]: row["total"] for row in jobs},
+        "recent_failures": [
+            {
+                "completed_at": row["completed_at"],
+                "error_type": row["error"] if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", row["error"] or "") else "Analysis failure",
+            }
+            for row in failures
+        ],
+    }
 
 
 def get_analysis_metrics_summary(user_id: str) -> dict:

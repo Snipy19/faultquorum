@@ -187,6 +187,7 @@
         <span class="status-pill">&#9679; Service Online</span>
         <div class="user-chip">
             <span id="usernameDisplay"></span>
+            <a id="adminLink" class="logout-btn" href="/admin" hidden>Admin</a>
             <button class="logout-btn" onclick="logout()">Logout</button>
         </div>
     </div>
@@ -737,6 +738,12 @@
 
     document.getElementById("logInput").addEventListener("input", updateSecurityWarning);
     loadIncidentList();
+    authFetch(`${API_BASE}/auth/session`)
+        .then(response => response.ok ? response.json() : null)
+        .then(session => {
+            if (session?.is_admin) document.getElementById("adminLink").hidden = false;
+        })
+        .catch(() => {});
 </script>
 </body>
 </html>

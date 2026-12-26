@@ -30,6 +30,10 @@ def test_postgres_schema_and_security_round_trip(monkeypatch):
         database.init_db()
         database.create_user(user_id, username, f"{username}@example.com", "hash")
         assert database.get_user_by_username(username)["id"] == user_id
+        now = datetime.now(timezone.utc)
+        recent = (now - timedelta(minutes=1)).isoformat()
+        database.record_user_activity(user_id, now.isoformat(), recent)
+        assert database.get_admin_summary(recent)["active_users"] >= 1
 
         expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
         database.save_otp(username, "123456", expires_at)
@@ -55,6 +59,7 @@ def test_postgres_schema_and_security_round_trip(monkeypatch):
             )
     finally:
         with database.get_connection() as conn:
+            conn.execute("DELETE FROM user_activity WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM analysis_jobs WHERE id = ?", (job_id,))
             conn.execute("DELETE FROM password_reset_otps WHERE username = ?", (username,))
             conn.execute("DELETE FROM rate_limits WHERE rate_key = ?", (rate_key,))

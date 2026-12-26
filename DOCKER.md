@@ -53,6 +53,19 @@ Sign up with an inbox you can access, check that login fails before
 verification, and enter the delivered code to confirm sign-in. Existing
 accounts can still sign in with their previous credentials.
 
+## Private admin dashboard
+
+Set `ADMIN_GOOGLE_EMAIL` to the administrator's Google email in the server
+environment and recreate the app container. Leave it blank to disable access.
+Google sign-in with that verified email adds an **Admin** link to the dashboard.
+Existing sessions need a fresh Google sign-in after enabling admin access.
+Rotate any exposed signing secret before enabling admin access. Rotation
+invalidates existing sessions and can invalidate outstanding email codes.
+
+The dashboard reports aggregate counts, recent analysis failure types, and the
+state of the API's embedded worker. Active users are distinct authenticated
+accounts that made a request in the last 15 minutes.
+
 ## Publishing a release image
 
 The release workflow publishes a versioned image to GitHub Container Registry

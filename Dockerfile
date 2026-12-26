@@ -16,6 +16,7 @@ COPY requirements-runtime.txt ./
 RUN pip install --no-cache-dir -r requirements-runtime.txt
 
 COPY auth.py graph.py main.py state.py pytest.ini ./
+COPY admin_console.html ./
 COPY agents ./agents
 COPY db/database.py ./db/database.py
 COPY services ./services
