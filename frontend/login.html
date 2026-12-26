@@ -20,7 +20,16 @@
     .brand-text { font-size: 14px; font-weight: 600; color: #f1f5f9; }
     h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; color: #f8fafc; }
     .subtitle { font-size: 13px; color: #64748b; margin-bottom: 24px; }
-    .otp-hint { font-size: 13px; color: #94a3b8; margin-bottom: 16px; line-height: 1.5; }
+    .otp-hint {
+        margin: 0 0 16px;
+        padding: 10px 12px;
+        border: 1px solid #92400e;
+        border-radius: 8px;
+        background: #2b2117;
+        color: #fde68a;
+        font-size: 13px;
+        line-height: 1.5;
+    }
     label { font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 6px; }
     input {
         width: 100%; padding: 11px 14px; border-radius: 7px; margin-bottom: 16px;
@@ -85,7 +94,7 @@
     </div>
 
     <form id="verificationForm" hidden>
-        <p class="otp-hint" id="signupCodeHint">Can't find the code? Check your Spam or Junk folder for FaultQuorum Alerts. If it's there, mark it as “Not spam” to help future codes reach your inbox.</p>
+        <p class="otp-hint" id="signupCodeHint"><strong>Can't find the code?</strong> Check your <strong>Spam or Junk</strong> folder for FaultQuorum Alerts. If it's there, mark it as <strong>“Not spam”</strong> to help future codes reach your inbox.</p>
         <label for="signupCode">Verification code</label>
         <input id="signupCode" inputmode="numeric" autocomplete="one-time-code" aria-describedby="signupCodeHint"
                pattern="[0-9]{6}" maxlength="6" required>
