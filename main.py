@@ -143,7 +143,7 @@ async def lifespan(_app: FastAPI):
             stop_analysis_worker()
 
 
-app = FastAPI(title="Autonomous Incident Response API", lifespan=lifespan)
+app = FastAPI(title="FaultQuorum API", lifespan=lifespan)
 
 init_db()
 
@@ -575,7 +575,7 @@ def reset_password(request: ResetPasswordRequest):
 
 @app.get("/")
 def health_check():
-    return {"status": "ok", "message": "Incident Response API is running"}
+    return {"status": "ok", "message": "FaultQuorum API is running"}
 
 
 @app.get("/health/live")

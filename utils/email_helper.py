@@ -9,6 +9,7 @@ import smtplib
 import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.utils import formataddr
 
 EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
 EMAIL_APP_PASSWORD = os.getenv("EMAIL_APP_PASSWORD")
@@ -21,22 +22,22 @@ def send_otp_email(to_email: str, otp: str, *, signup: bool = False):
         raise RuntimeError("EMAIL_ADDRESS and EMAIL_APP_PASSWORD must be configured")
 
     msg = MIMEMultipart()
-    msg["From"] = EMAIL_ADDRESS
+    msg["From"] = formataddr(("FaultQuorum Alerts", EMAIL_ADDRESS))
     msg["To"] = to_email
     purpose = "Signup verification" if signup else "Password reset"
-    msg["Subject"] = f"{purpose} code - Incident Response Console"
+    msg["Subject"] = f"{purpose} code - FaultQuorum"
     action = "verify your email address" if signup else "reset your password"
 
     body = f"""Hi,
 
-You requested to {action} for Incident Response Console.
+You requested to {action} for FaultQuorum.
 
 Your OTP is: {otp}
 
 This code will expire in 10 minutes. If you did not request this, please ignore this email.
 
 Regards,
-Incident Response Console
+FaultQuorum
 """
     msg.attach(MIMEText(body, "plain"))
 

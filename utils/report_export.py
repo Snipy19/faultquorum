@@ -374,7 +374,7 @@ def build_markdown(incident: dict) -> str:
           "## 6. Methodology & Limitations", "", pipeline, ""]
     L += [f"- {x}" for x in limits]
     L += ["", "---",
-          f"*Generated automatically by Incident Response Console on {_now()}.*", ""]
+          f"*Generated automatically by FaultQuorum on {_now()}.*", ""]
     return "\n".join(L)
 
 
@@ -425,7 +425,7 @@ def build_text(incident: dict) -> str:
           f"Confidence basis: {incident.get('fix_confidence_reason') or 'Not provided'}", "",
           "6. METHODOLOGY & LIMITATIONS", thin, pipeline, ""]
     L += [f"- {x}" for x in limits]
-    L += ["", bar, f"Generated automatically by Incident Response Console on {_now()}.", ""]
+    L += ["", bar, f"Generated automatically by FaultQuorum on {_now()}.", ""]
     return "\n".join(L)
 
 
@@ -518,7 +518,7 @@ def _make_canvas(short_id):
             if self._pageNumber > 1:
                 self.setFont("Helvetica-Bold", 8.5)
                 self.setFillColor(NAVY)
-                self.drawString(2 * cm, height - 1.2 * cm, "Incident Response Console")
+                self.drawString(2 * cm, height - 1.2 * cm, "FaultQuorum")
                 self.setFont("Helvetica", 8.5)
                 self.setFillColor(GREY)
                 self.drawRightString(width - 2 * cm, height - 1.2 * cm,
@@ -590,7 +590,7 @@ def build_pdf(incident: dict) -> bytes:
     doc = SimpleDocTemplate(
         buffer, pagesize=A4,
         leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm, bottomMargin=2.3 * cm,
-        title="Incident Post-Mortem Report", author="Incident Response Console",
+        title="Incident Post-Mortem Report", author="FaultQuorum",
         subject=f"Incident {incident['id']}"
     )
 
@@ -775,7 +775,7 @@ def build_pdf(incident: dict) -> bytes:
         story.append(Paragraph(_p(item), bullet, bulletText="\u2022"))
 
     story.append(Spacer(1, 16))
-    story.append(Paragraph(f"Generated automatically by Incident Response Console on {_p(_now())}.", note))
+    story.append(Paragraph(f"Generated automatically by FaultQuorum on {_p(_now())}.", note))
 
     doc.build(story, canvasmaker=_make_canvas(short_id))
     return buffer.getvalue()
