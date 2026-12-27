@@ -181,12 +181,10 @@
     }
     .result-bottom-actions { margin-top: 28px; }
 </style>
-<link rel="stylesheet" href="brand/intro.css">
 <link rel="stylesheet" href="/ui/brand/theme.css">
 <script defer src="/ui/brand/trace.js"></script>
 </head>
 <body class="workspace">
-<script src="brand/intro.js" data-dashboard></script>
 <!-- The dashboard is a single-page workspace for new analyses, incident
      history, live results, and downloadable reports. -->
 
@@ -799,7 +797,6 @@
     authFetch(`${API_BASE}/auth/session`)
         .then(response => response.ok ? response.json() : null)
         .then(session => {
-            if (session) window.dispatchEvent(new Event("fq:authenticated"));
             if (session?.is_admin) document.getElementById("adminLink").hidden = false;
         })
         .catch(() => {});

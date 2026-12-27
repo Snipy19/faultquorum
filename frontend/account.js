@@ -151,7 +151,11 @@ handleForm("password-change-form", "password-status", "/account/password", () =>
     return "Password updated.";
 }, fields => ({ ...fields, otp: verifiedPasswordCode }));
 
-loadProfile();
+// Revealing the signed-in forms changes the position of the linked section.
+const initialSection = document.querySelector("main section:target");
+loadProfile().then(() => {
+    if (initialSection?.matches(":target")) initialSection.scrollIntoView();
+});
 const analysisLimit = document.getElementById("analysis-limit");
 api("/pricing").then(data => {
     analysisLimit.textContent = `${data.free_analyses_per_day} analyses per account per day`;

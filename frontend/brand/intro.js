@@ -42,10 +42,5 @@
     }
 
     if (preview) document.getElementById("replay").onclick = play;
-    // Let unauthenticated visits redirect to login before playing.
-    if (script.hasAttribute("data-dashboard")) {
-        window.addEventListener("fq:authenticated", play, {once: true});
-    } else {
-        play();
-    }
+    play();
 })();

@@ -189,6 +189,9 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
 .access .show-password { top: 0; right: 2px; width: 44px; min-height: 44px }
 .settings dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)) }
 .settings p, .admin li, .security-warning, .progress-list li { overflow-wrap: anywhere }
+/* The animated header and banner create separate stacking contexts. */
+.workspace .topbar { position: relative; z-index: 2 }
+.workspace .layout { isolation: isolate }
 .account-menu nav { z-index: 5 }
 @media (max-width: 1100px), (pointer: coarse) {
     body :is(button, summary, select, a:not([hidden])) { min-height: 44px }
