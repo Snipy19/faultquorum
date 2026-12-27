@@ -1,0 +1,28 @@
+@font-face{font-family:Manrope;src:url(manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{color-scheme:dark;background:#040b18;color:#edf6ff;font:16px/1.65 Manrope,system-ui,sans-serif;--ice:#83e8ff}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 5%,#153372,transparent 58%),#040b18}
+header,main,footer{width:min(1100px,calc(100% - 36px));margin:auto}
+header{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #223c5d}
+a{color:var(--ice)}
+.brand{display:flex;align-items:center;gap:10px;color:#eef9ff;text-decoration:none;font-weight:800}
+.hero{position:relative;isolation:isolate;padding:clamp(60px,10vw,128px) 0;overflow:hidden}
+.trace{position:absolute;left:32%;bottom:1%;width:68%;height:85%;z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,black 48%)}
+.hero-copy{max-width:650px}
+.eyebrow{color:var(--ice);font-size:.74rem;font-weight:800;text-transform:uppercase;letter-spacing:.15em}
+h1,h2,p{margin:0 0 14px}
+h1{font-size:clamp(46px,8vw,104px);line-height:1;letter-spacing:-.068em}
+h1 em{font-style:normal;color:var(--ice)}
+h2{font-size:clamp(24px,4vw,42px);line-height:1.2;letter-spacing:-.04em}
+p{color:#b4c8e6}
+.hero-copy>p:not(.eyebrow){max-width:460px}
+.action{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:10px 17px;margin-top:12px;background:#265bdd;color:#fff;border:1px solid #568af7;border-radius:10px;box-shadow:0 3px #142f74;text-decoration:none;font-weight:800}
+.action:hover,.action:focus-visible{background:#3674ff}
+.incident{padding:clamp(17px,4vw,40px);border:1px solid #365681;background:#0b1930;border-radius:20px}
+details{border-bottom:1px solid #233c61;padding:10px 0}
+summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:750}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#050e21;color:#badaff;padding:15px;border-radius:8px;font-size:.82rem}
+.secondary{background:#162b50}
+footer{padding:30px 0;color:#afc7e6}
+:focus-visible{outline:2px solid var(--ice);outline-offset:4px}
+@media(max-width:600px){.trace{left:8%;width:92%;opacity:.36} header>a:last-child{font-size:.85rem}}

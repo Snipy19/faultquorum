@@ -1,0 +1,18 @@
+FaultQuorum | Sample Incident Report
+Synthetic example. No customer or production data.
+
+Incident: Checkout API returns HTTP 503
+Impact: Example checkout error rate increased from 0.2% to 8%.
+
+Evidence
+10:15:00Z Database pool acquisition timed out after 30 seconds.
+10:15:05Z Checkout error rates rose.
+10:15:10Z CPU was 48%, memory was 64%, and no restarts were observed.
+
+Likely cause
+Database contention is plausible based on the acquisition timeouts.
+Confirm using pool saturation, query latency, and database connection metrics.
+
+Response
+Compare metrics with the first timeout. Restore service using the verified
+runbook, then confirm recovery through checkout success rate and p95 latency.

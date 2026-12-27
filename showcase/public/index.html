@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore FaultQuorum's incident analysis workflow with a synthetic checkout outage.">
+<title>FaultQuorum | Incident analysis showcase</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="assets/showcase.css">
+<script defer src="assets/trace.js"></script>
+</head>
+<body>
+<header><a class="brand" href="./"><img src="assets/faultquorum-mark.png" width="42" height="42" alt="">FaultQuorum</a><a href="https://github.com/Snipy19/faultquorum">Source on GitHub</a></header>
+<main>
+<section class="hero">
+<canvas class="trace" aria-hidden="true"></canvas>
+<div class="hero-copy">
+<p class="eyebrow">Multi-agent incident analysis</p>
+<h1>Trace the fault.<br><em>Find the fix.</em></h1>
+<p>See how FaultQuorum turns operational logs into an incident report with evidence, likely causes, and verification steps.</p>
+<a class="action" href="#sample">Explore a sample incident <span aria-hidden="true">&darr;</span></a>
+</div>
+</section>
+<section class="incident" id="sample">
+<p class="eyebrow">Synthetic example</p>
+<h2>Checkout API returns HTTP 503</h2>
+<p>This sample runs entirely in your browser. Its logs and report are fictional.</p>
+<details open><summary>Input logs</summary><pre>10:15:00Z ERROR checkout-api database pool acquisition timed out after 30s
+10:15:05Z WARN  checkout-api HTTP 503 rate rose from 0.2% to 8%
+10:15:10Z INFO  checkout-api CPU 48%, memory 64%, no restarts</pre></details>
+<details><summary>Investigation and likely cause</summary><p>Connection acquisition timeouts coincide with the rise in failed requests. Database pool contention is a plausible cause. Check pool saturation, query latency, and database connections to distinguish a capacity issue from a slow or unreachable database.</p></details>
+<details><summary>Recommended response</summary><p>Inspect recent connection and query metrics. Compare them with the first timeout, restore service using the verified runbook, and confirm recovery through checkout success rate and p95 latency.</p></details>
+<a class="action secondary" href="assets/sample-report.txt" download>Download sample report</a>
+</section>
+</main>
+<footer>Made by <strong>Dhruvvv</strong></footer>
+</body>
+</html>
