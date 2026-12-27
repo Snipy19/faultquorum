@@ -176,6 +176,15 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS account_feedback_created_idx ON account_feedback (created_at, id)")
+        # Keep existing records readable without linking new messages to accounts.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS anonymous_feedback (
+                id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS signup_verifications (
                 id TEXT PRIMARY KEY,
@@ -299,20 +308,21 @@ def change_account_username(user_id: str, username: str) -> str:
     return "saved"
 
 
-def save_account_feedback(feedback_id: str, user_id: str, category: str, message: str):
+def save_account_feedback(feedback_id: str, category: str, message: str):
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO account_feedback (id, user_id, category, message, created_at) VALUES (?, ?, ?, ?, ?)",
-            (feedback_id, user_id, category, message, datetime.now(timezone.utc).isoformat()),
+            "INSERT INTO anonymous_feedback (id, category, message, created_at) VALUES (?, ?, ?, ?)",
+            (feedback_id, category, message, datetime.now(timezone.utc).isoformat()),
         )
 
 
 def recent_account_feedback():
     with get_connection() as conn:
         return [dict(row) for row in conn.execute(
-            "SELECT users.username, account_feedback.category, account_feedback.message, account_feedback.created_at "
-            "FROM account_feedback JOIN users ON users.id = account_feedback.user_id "
-            "ORDER BY account_feedback.created_at DESC, account_feedback.id DESC LIMIT 30"
+            "SELECT category, message, created_at FROM ("
+            "SELECT id, category, message, created_at FROM anonymous_feedback UNION ALL "
+            "SELECT id, category, message, created_at FROM account_feedback"
+            ") AS submissions ORDER BY created_at DESC, id DESC LIMIT 30"
         )]
 
 

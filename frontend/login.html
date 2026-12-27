@@ -294,7 +294,9 @@
                 if (!width || width === lastWidth) return;
                 lastWidth = width;
                 container.replaceChildren();
-                google.accounts.id.renderButton(container, { theme: "outline", size: "large", width });
+                google.accounts.id.renderButton(container, {
+                    theme: "filled_black", shape: "pill", size: "large", width
+                });
             }
             sizeGoogleButton();
             if (window.ResizeObserver) new ResizeObserver(sizeGoogleButton).observe(fields);

@@ -313,7 +313,7 @@ def submit_account_feedback(request: FeedbackRequest, user: dict = Depends(get_c
     if not consume_rate_limit(f"feedback:{user_id}", 5, 3600):
         raise HTTPException(429, "Feedback limit reached. Try again later.", headers={"Retry-After": "3600"})
     feedback_id = str(uuid.uuid4())
-    save_account_feedback(feedback_id, user_id, request.category, redact_sensitive_data(message))
+    save_account_feedback(feedback_id, request.category, redact_sensitive_data(message))
     return {"id": feedback_id}
 
 

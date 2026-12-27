@@ -250,7 +250,7 @@
                 <button id="analyzeBtn" onclick="analyzeLog()">Run Analysis</button>
                 <button class="btn-secondary" id="cancelAnalysisBtn" onclick="cancelAnalysis()" style="display:none;">Cancel Analysis</button>
                 <button class="btn-secondary" id="newBtnTop" onclick="resetToNew()" style="display:none;">New Analysis</button>
-                <span class="loading" id="loadingMsg">Agents investigating &mdash; this may take 20&ndash;60s depending on complexity...</span>
+                <span class="loading" id="loadingMsg" role="status"></span>
             </div>
             <div class="progress-panel" id="progressPanel">
                 <div class="progress-title">Live pipeline activity</div>
@@ -266,13 +266,14 @@
                 <button class="btn-secondary" onclick="resetToNew()">+ New Analysis</button>
                 <div class="download-group">
                     <span class="download-label">Download report</span>
-                    <button class="btn-secondary btn-small" onclick="downloadReport('pdf')">PDF</button>
-                    <button class="btn-secondary btn-small" onclick="downloadReport('md')">Markdown</button>
-                    <button class="btn-secondary btn-small" onclick="downloadReport('txt')">Text</button>
+                    <button class="btn-secondary btn-small" onclick="downloadReport('pdf', this)">PDF</button>
+                    <button class="btn-secondary btn-small" onclick="downloadReport('md', this)">Markdown</button>
+                    <button class="btn-secondary btn-small" onclick="downloadReport('txt', this)">Text</button>
                     <button class="btn-danger btn-small" id="deleteIncidentBtn" onclick="deleteActiveIncident()">Delete</button>
                 </div>
             </div>
-            <div class="error-msg" id="downloadMsg"></div>
+            <div id="exportStatus" role="status"></div>
+            <div class="error-msg" id="downloadMsg" role="alert"></div>
 
             <div class="section-title">Detection</div>
             <div class="card">
@@ -569,7 +570,8 @@
         }
 
         btn.disabled = true;
-        loading.textContent = "Agents investigating; this may take time depending on complexity...";
+        btn.setAttribute("aria-busy", "true");
+        loading.textContent = "Investigating your log…";
         loading.style.display = "inline";
         progressPanel.style.display = "block";
         progressList.innerHTML = "";
@@ -650,6 +652,10 @@
                     const incident = await incidentResponse.json();
                     activeIncidentId = incident.id;
                     renderResult(incident);
+                    document.getElementById("resultBox").scrollIntoView({
+                        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                        block: "start"
+                    });
                     pendingSubmission = null;
                     loadIncidentList();
                     document.getElementById("newBtnTop").style.display = "inline-block";
@@ -666,6 +672,7 @@
         } finally {
             activeJobId = null;
             cancelButton.style.display = "none";
+            btn.removeAttribute("aria-busy");
             btn.disabled = false;
             if (loading.textContent !== "Analysis cancelled. No incident was saved.") loading.style.display = "none";
         }
@@ -674,7 +681,9 @@
     // ---------- DOWNLOAD REPORT ----------
     // Reports are generated from stored data and downloaded as browser blobs.
 
-    async function downloadReport(fmt) {
+    async function downloadReport(fmt, button) {
+        const incidentId = activeIncidentId;
+        const status = document.getElementById("exportStatus");
         const msg = document.getElementById("downloadMsg");
         msg.style.display = "none";
 
@@ -684,9 +693,12 @@
             return;
         }
 
+        const formats = document.querySelectorAll(".download-group .btn-secondary");
+        formats.forEach(control => control.disabled = true);
+        button.setAttribute("aria-busy", "true");
+        status.textContent = "Preparing " + button.textContent + "…";
         try {
-            // Token header bhejna hai, isliye simple link nahi, fetch + blob use karte hain
-            const res = await authFetch(`${API_BASE}/incidents/${activeIncidentId}/report?format=${fmt}`, {
+            const res = await authFetch(`${API_BASE}/incidents/${incidentId}/report?format=${fmt}`, {
                 headers: authHeaders()
             });
             if (handleAuthError(res)) return;
@@ -696,14 +708,19 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `incident-report-${activeIncidentId.slice(0, 8)}.${fmt}`;
+            a.download = `incident-report-${incidentId.slice(0, 8)}.${fmt}`;
             document.body.appendChild(a);
             a.click();
             a.remove();
-            URL.revokeObjectURL(url);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            if (incidentId === activeIncidentId) status.textContent = button.textContent + " download started.";
         } catch (err) {
+            status.textContent = "";
             msg.textContent = "Could not download report: " + err.message;
             msg.style.display = "block";
+        } finally {
+            button.removeAttribute("aria-busy");
+            formats.forEach(control => control.disabled = false);
         }
     }
 
@@ -733,6 +750,7 @@
     }
 
     function renderResult(data) {
+        document.getElementById("exportStatus").textContent = "";
         document.getElementById("anomalyReason").textContent = data.anomaly_reason;
         const angles = Array.isArray(data.investigation_angles) ? data.investigation_angles : [];
         const findings = Array.isArray(data.investigation_findings) ? data.investigation_findings : [];

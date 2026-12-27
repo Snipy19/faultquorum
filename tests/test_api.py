@@ -296,6 +296,7 @@ def test_admin_dashboard_requires_an_allowlisted_google_session(api_client, monk
     feedback = api_client.get("/admin/feedback")
     assert feedback.status_code == 200
     assert feedback.json()["feedback"][0]["category"] == "bug"
+    assert set(feedback.json()["feedback"][0]) == {"category", "message", "created_at"}
     assert "Export failed" in feedback.text
     assert "example-sensitive-string" not in feedback.text
 

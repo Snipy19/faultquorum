@@ -1,3 +1,10 @@
+@font-face {
+    font-family: Manrope;
+    src: url("manrope.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+}
 :root {
     color-scheme: dark;
     --ice: #83e8ff;
@@ -8,7 +15,7 @@
 body {
     background: radial-gradient(ellipse at 65% 0%, #0d2853, transparent 60%), #040b18;
     background-attachment: fixed;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    font-family: Manrope, "Segoe UI", system-ui, sans-serif;
     min-height: 100vh;
     color: #edf6ff;
 }
@@ -79,7 +86,6 @@ body :focus-visible { outline: 2px solid var(--ice); outline-offset: 3px }
     box-shadow: inset 0 1px #96ebff66, 0 5px 22px #075aff30;
 }
 button, a, summary { transition: transform .18s, filter .18s, background-color .18s; cursor: pointer }
-button:not(:disabled):hover { transform: translateY(-2px); filter: brightness(1.18) }
 body button:disabled { opacity: .58; cursor: default }
 a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
 .access { gap: 5vw; padding: 42px 5vw; min-height: 100dvh }
@@ -159,7 +165,8 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
     .admin .banner { padding-bottom: 10px }
 }
 @media(prefers-reduced-motion: no-preference) {
-    .auth-box, .input-panel, .result, main section, .account-menu nav, #verificationForm {
+    .auth-box, .input-panel, .result, main section, .account-menu nav, #verificationForm,
+    .progress-panel, #step2, #step3, .settings section:target, #exportStatus:not(:empty) {
         animation: fq-enter .46s cubic-bezier(.21,.75,.31,1) backwards;
     }
     @keyframes fq-enter {
@@ -258,4 +265,98 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
     .access { padding-block: 12px; align-items: flex-start }
     .access .brand-row { margin-bottom: 12px }
     .access .auth-box h1 { font-size: 26px }
+}
+
+/* A single raised surface surrounds the provider-owned sign-in control. */
+#googleSignInDiv {
+    color-scheme: normal;
+    max-width: 100%;
+    margin: 0 auto;
+    border-radius: 28px;
+    transition: box-shadow .22s, transform .22s;
+}
+#googleSignInDiv:not(:empty) {
+    width: fit-content;
+    background: #151b26;
+    box-shadow: 0 0 0 1px #81cfff70, 0 3px 0 #233d60, 0 8px 18px #0006;
+}
+#googleSignInDiv iframe { color-scheme: normal }
+#googleSignInDiv:focus-within { outline: 2px solid var(--ice); outline-offset: 4px }
+#googleSignInDiv:empty + .divider { display: none }
+body :is(button, input, select, .eyebrow, .input-label, .sidebar-title, .auth-box label) {
+    font-family: inherit;
+}
+.settings { font-size: 14px }
+.settings h1 { font-size: 23px }
+.settings h2 { font-size: 21px }
+.settings h3 { font-size: 17px }
+.settings .page-title { font-size: clamp(26px,3vw,34px) }
+.settings :is(.hint,dt,.notice,.password-checks) { font-size: 13px; line-height: 1.6 }
+.settings .plan-limit { font-size: 16px }
+#feedback-hint {
+    padding: 12px 15px;
+    background: #0c2541;
+    border-left: 2px solid #5bd9ff;
+    border-radius: 0 10px 10px 0;
+    color: #c1e2ff;
+}
+#feedback-list { padding: 0; list-style: none }
+#feedback-list li { padding: 16px 0; border-top: 1px solid var(--line) }
+#feedback-list strong { color: var(--ice); font-size: 13px }
+#feedback-list p { line-height: 1.6 }
+#resultBox { scroll-margin-top: 20px }
+#exportStatus:not(:empty) { margin-top: 14px; font-size: 14px; color: var(--ice) }
+#loadingMsg { color: #b7deff; font-size: 14px }
+body button[aria-busy=true] { opacity: 1; cursor: progress }
+button[aria-busy=true]::before {
+    content: "";
+    display: inline-block;
+    width: .85em; height: .85em;
+    border: 2px solid #ffffff45;
+    border-top-color: white;
+    margin-right: 7px;
+    vertical-align: -.16em;
+    border-radius: 50%;
+}
+#analyzeBtn[aria-busy=true]::after { content: none }
+body :is(#analyzeBtn,.auth-box button[type=submit],#submitBtn,.settings form button,.result-bottom-actions button,#refresh) {
+    background: linear-gradient(165deg, #377ffc, #174cc8 78%);
+    box-shadow: inset 0 1px 1px #c4eeffa6, 0 3px 0 #0e328d, 0 8px 18px #004dd53b;
+}
+.btn-secondary, .workspace .logout-btn, .admin header a, .settings nav a {
+    box-shadow: inset 0 1px #ffffff14, 0 2px 0 #020914;
+}
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto }
+    ::view-transition-old(root) { animation: fq-away .16s ease-in both }
+    ::view-transition-new(root) { animation: fq-arrive .34s ease-out both }
+    .topbar, .banner, .showcase, .sidebar { animation: fq-arrive .4s ease-out both }
+    button[aria-busy=true]::before { animation: fq-turn .85s linear infinite }
+    .input-panel:has([aria-busy=true]) .progress-title::before {
+        content: "";
+        display: inline-block;
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        margin-right: 10px;
+        background: var(--ice);
+        animation: fq-pulse 1.5s ease-out infinite;
+    }
+    @keyframes fq-turn { to { transform: rotate(1turn) } }
+    @keyframes fq-pulse { from { box-shadow: 0 0 0 0 #5ce7ff88 } to { box-shadow: 0 0 0 9px transparent } }
+    @keyframes fq-away { to { opacity: 0; transform: scale(.99) } }
+    @keyframes fq-arrive { from { opacity: 0; transform: translateY(9px) } }
+    @media (hover: hover) {
+        body :is(button, .logout-btn, .settings nav a, .admin header a):not(:disabled) {
+            transition: transform .2s, box-shadow .24s, filter .2s;
+        }
+        body :is(button:not(.fq-control,.show-password),.logout-btn,.settings nav a,.admin header a):not(:disabled):hover,
+        #googleSignInDiv:not(:empty):hover {
+            transform: perspective(650px) translateY(-2px) rotateX(4deg);
+            filter: brightness(1.1);
+            box-shadow: inset 0 1px #bbebff55, 0 3px 0 #112e5c, 0 9px 24px #127eff40;
+        }
+        body button:not(:disabled):hover:active, #googleSignInDiv:not(:empty):active {
+            transform: translateY(1px);
+        }
+    }
 }

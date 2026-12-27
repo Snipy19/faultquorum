@@ -48,8 +48,10 @@ def test_postgres_schema_and_security_round_trip(monkeypatch):
         assert database.save_otp(renamed, "123456", expires_at, user_id=user_id)
         assert database.consume_otp(renamed, "123456", password_update=(user_id, "new-hash"))
         assert database.get_user_by_username(renamed)["password_hash"] == "new-hash"
-        database.save_account_feedback(suffix, user_id, "suggestion", "Integration feedback")
-        assert any(row["username"] == renamed for row in database.recent_account_feedback())
+        message = f"Integration feedback {suffix}"
+        database.save_account_feedback(suffix, "suggestion", message)
+        entry = next(row for row in database.recent_account_feedback() if row["message"] == message)
+        assert set(entry) == {"category", "message", "created_at"}
 
         assert database.consume_rate_limit(rate_key, 1, 60)
         assert not database.consume_rate_limit(rate_key, 1, 60)
@@ -77,6 +79,7 @@ def test_postgres_schema_and_security_round_trip(monkeypatch):
             )
     finally:
         with database.get_connection() as conn:
+            conn.execute("DELETE FROM anonymous_feedback WHERE id = ?", (suffix,))
             conn.execute("DELETE FROM user_activity WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM analysis_jobs WHERE id = ?", (job_id,))
             conn.execute("DELETE FROM password_reset_otps WHERE username IN (?, ?)", (username, renamed))

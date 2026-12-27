@@ -122,7 +122,7 @@
             for (const item of feedback) {
                 const row = document.createElement("li");
                 const heading = document.createElement("strong");
-                heading.textContent = `${item.category} · ${item.username} · ${formatTime(item.created_at)}`;
+                heading.textContent = `${item.category} · ${formatTime(item.created_at)}`;
                 const message = document.createElement("p");
                 message.textContent = item.message;
                 row.append(heading, message);
