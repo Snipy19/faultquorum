@@ -89,9 +89,21 @@
         </section>
         <section id="pricing">
             <h2>Pricing</h2>
-            <p class="plan">Current access · Free</p>
-            <p>FaultQuorum currently has no paid plans.</p>
-            <p id="analysis-limit" role="status">Loading analysis limit…</p>
+            <div class="plan-grid">
+                <article class="plan-card">
+                    <div class="plan-heading"><h3>Free</h3><span id="current-plan" class="plan-label" hidden>Current plan</span></div>
+                    <p id="analysis-limit" class="plan-limit" role="status">Loading daily allowance…</p>
+                    <p>Includes incident analysis, incident history, and report downloads.</p>
+                    <div id="plan-usage" hidden>
+                        <p id="analyses-used" role="status"></p>
+                        <p class="hint" id="analyses-reset"></p>
+                    </div>
+                </article>
+                <article class="plan-card">
+                    <div class="plan-heading"><h3>Upgrade</h3><span class="plan-label">Coming soon</span></div>
+                    <p>Upgrade details will be available when paid plans launch.</p>
+                </article>
+            </div>
         </section>
     </main>
 </body>

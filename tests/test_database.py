@@ -6,6 +6,25 @@ import pytest
 import db.database as database
 
 
+def test_concurrent_daily_analysis_submissions_do_not_overspend_quota(isolated_database):
+    day = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def submit(index):
+        try:
+            return isolated_database.create_analysis_job(
+                f"job-{index}", "daily-user", {}, f"request-{index // 2}", "same-input", quota_day=day,
+            )["id"]
+        except isolated_database.DailyAnalysisLimitReached:
+            return None
+
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        results = list(workers.map(submit, range(16)))
+    assert len([job for job in results if job is not None]) == 10
+    assert len({job for job in results if job is not None}) == 5
+    assert isolated_database.daily_analysis_usage("daily-user", day) == 5
+    assert isolated_database.daily_analysis_usage("other-user", day) == 0
+
+
 @pytest.fixture()
 def isolated_database(tmp_path, monkeypatch):
     """Use a real SQLite file, isolated from the application's development DB."""

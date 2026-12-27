@@ -53,6 +53,15 @@ def test_postgres_schema_and_security_round_trip(monkeypatch):
 
         assert database.consume_rate_limit(rate_key, 1, 60)
         assert not database.consume_rate_limit(rate_key, 1, 60)
+        quota_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        for _ in range(5):
+            database.reserve_daily_analysis(user_id, quota_day)
+        with pytest.raises(database.DailyAnalysisLimitReached):
+            database.create_analysis_job("blocked-" + job_id, user_id, {}, quota_day=quota_day)
+        assert database.get_analysis_job("blocked-" + job_id, user_id) is None
+        next_day = quota_day + timedelta(days=1)
+        database.reserve_daily_analysis(user_id, next_day)
+        assert database.daily_analysis_usage(user_id, next_day) == 1
 
         created = database.create_analysis_job(
             job_id, user_id, {"raw_log": "ERROR database timeout"}, key_hash, "same-payload"
@@ -72,4 +81,5 @@ def test_postgres_schema_and_security_round_trip(monkeypatch):
             conn.execute("DELETE FROM analysis_jobs WHERE id = ?", (job_id,))
             conn.execute("DELETE FROM password_reset_otps WHERE username IN (?, ?)", (username, renamed))
             conn.execute("DELETE FROM rate_limits WHERE rate_key = ?", (rate_key,))
+            conn.execute("DELETE FROM rate_limits WHERE rate_key = ?", (f"analysis-daily:{user_id}",))
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))

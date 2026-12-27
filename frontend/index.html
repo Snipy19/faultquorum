@@ -254,6 +254,7 @@
                 <ul class="progress-list" id="progressList"></ul>
             </div>
             <div class="error-msg" id="errorMsg"></div>
+            <a id="analysisPlanLink" class="logout-btn" href="account.html#pricing" hidden>View plans</a>
         </div>
 
         <div class="result" id="resultBox">
@@ -492,6 +493,7 @@
         document.getElementById("resultBox").style.display = "none";
         document.getElementById("logInput").value = "";
         document.getElementById("errorMsg").style.display = "none";
+        document.getElementById("analysisPlanLink").hidden = true;
         document.getElementById("downloadMsg").style.display = "none";
         document.getElementById("deleteIncidentBtn").style.display = "none";
         loadIncidentList();
@@ -529,12 +531,14 @@
         const btn = document.getElementById("analyzeBtn");
         const loading = document.getElementById("loadingMsg");
         const errorMsg = document.getElementById("errorMsg");
+        const planLink = document.getElementById("analysisPlanLink");
         const resultBox = document.getElementById("resultBox");
         const progressPanel = document.getElementById("progressPanel");
         const progressList = document.getElementById("progressList");
         const cancelButton = document.getElementById("cancelAnalysisBtn");
 
         errorMsg.style.display = "none";
+        planLink.hidden = true;
         resultBox.style.display = "none";
 
         if (!logText) {
@@ -577,6 +581,7 @@
             if (handleAuthError(response)) return;
             if (!response.ok) {
                 const failure = await response.json().catch(() => ({}));
+                if (response.status === 429) planLink.hidden = false;
                 throw new Error(typeof failure.detail === "string" ? failure.detail : `Server returned ${response.status}`);
             }
             const queued = await response.json();

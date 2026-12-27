@@ -29,6 +29,8 @@ function showSignedOut() {
     document.getElementById("feedback-form").hidden = true;
     document.getElementById("security-guest").hidden = false;
     document.getElementById("security-settings").hidden = true;
+    document.getElementById("current-plan").hidden = true;
+    document.getElementById("plan-usage").hidden = true;
     resetPasswordForms();
 }
 
@@ -45,6 +47,8 @@ async function loadProfile() {
         document.getElementById("feedback-form").hidden = false;
         document.getElementById("security-guest").hidden = true;
         document.getElementById("security-settings").hidden = false;
+        document.getElementById("current-plan").hidden = false;
+        loadAnalysisUsage();
         passwordCodeButton.disabled = !profile.email;
         if (!profile.email) {
             document.getElementById("password-help").textContent = "A recovery email is required to change your password.";
@@ -150,8 +154,25 @@ handleForm("password-change-form", "password-status", "/account/password", () =>
 loadProfile();
 const analysisLimit = document.getElementById("analysis-limit");
 api("/pricing").then(data => {
-    const limit = data.analysis_requests_per_hour;
-    analysisLimit.textContent = `Up to ${limit} analysis requests per account per hour on this deployment.`;
+    analysisLimit.textContent = `${data.free_analyses_per_day} analyses per account per day`;
 }).catch(() => {
     analysisLimit.textContent = "Analysis limit is temporarily unavailable.";
 });
+
+async function loadAnalysisUsage() {
+    const usagePanel = document.getElementById("plan-usage");
+    const summary = document.getElementById("analyses-used");
+    const reset = document.getElementById("analyses-reset");
+    try {
+        const usage = await api("/account/analysis-usage");
+        summary.textContent = `${usage.used} of ${usage.limit} used today · ${usage.remaining} left`;
+        reset.textContent = `Resets at ${new Date(usage.resets_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} local time.`;
+        usagePanel.hidden = false;
+    } catch (error) {
+        if (error.status === 401) showSignedOut();
+        else {
+            summary.textContent = "Daily usage is temporarily unavailable.";
+            usagePanel.hidden = false;
+        }
+    }
+}

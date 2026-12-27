@@ -17,6 +17,11 @@ from contextlib import contextmanager, nullcontext
 
 DB_PATH = "db/incidents.db"
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+FREE_DAILY_ANALYSIS_LIMIT = 5
+
+
+class DailyAnalysisLimitReached(Exception):
+    pass
 
 
 def _uses_postgres() -> bool:
@@ -561,20 +566,10 @@ def delete_incident(incident_id: str, user_id: str) -> bool:
 
 # ---------- ANALYSIS JOB QUEUE ----------
 
-def get_idempotent_analysis_job(user_id: str, key_hash: str):
-    """Find only this user's job by an opaque hashed request key."""
-    with get_connection() as conn:
-        row = conn.execute(
-            """SELECT id, status, request_fingerprint FROM analysis_jobs
-               WHERE user_id = ? AND idempotency_key_hash = ?""",
-            (user_id, key_hash),
-        ).fetchone()
-    return dict(row) if row else None
-
-
 def create_analysis_job(
     job_id: str, user_id: str, request_state: dict,
     idempotency_key_hash: str | None = None, request_fingerprint: str | None = None,
+    *, quota_day: datetime | None = None,
 ):
     """Persist a queued analysis before a worker is allowed to execute it."""
     with get_connection() as conn:
@@ -595,6 +590,8 @@ def create_analysis_job(
             ),
         ).rowcount
         if inserted:
+            if quota_day is not None:
+                reserve_daily_analysis(user_id, quota_day, conn=conn)
             return {"id": job_id, "status": "queued", "replayed": False}
         existing = conn.execute(
             """SELECT id, status, request_fingerprint FROM analysis_jobs
@@ -901,6 +898,34 @@ def get_analysis_metrics_summary(user_id: str) -> dict:
         "known_cost_usd": round(sum(known_costs), 8) if known_costs else None,
         "cost_coverage": round(len(known_costs) / total, 4) if total else 0.0,
     }
+
+
+def reserve_daily_analysis(user_id: str, day: datetime, *, conn=None) -> None:
+    """Atomically reserve one slot for this UTC day across all API processes."""
+    with get_connection() if conn is None else nullcontext(conn) as transaction:
+        reserved = transaction.execute(
+            """INSERT INTO rate_limits (rate_key, window_started_at, request_count)
+               VALUES (?, ?, 1)
+               ON CONFLICT (rate_key) DO UPDATE SET
+                   request_count = CASE WHEN rate_limits.window_started_at < excluded.window_started_at
+                                        THEN 1 ELSE rate_limits.request_count + 1 END,
+                   window_started_at = excluded.window_started_at
+               WHERE rate_limits.window_started_at < excluded.window_started_at
+                  OR (rate_limits.window_started_at = excluded.window_started_at AND rate_limits.request_count < ?)
+               RETURNING request_count""",
+            (f"analysis-daily:{user_id}", day.isoformat(), FREE_DAILY_ANALYSIS_LIMIT),
+        ).fetchone()
+        if reserved is None:
+            raise DailyAnalysisLimitReached
+
+
+def daily_analysis_usage(user_id: str, day: datetime) -> int:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT request_count FROM rate_limits WHERE rate_key = ? AND window_started_at = ?",
+            (f"analysis-daily:{user_id}", day.isoformat()),
+        ).fetchone()
+        return row["request_count"] if row else 0
 
 
 def consume_rate_limit(rate_key: str, limit: int, window_seconds: int) -> bool:

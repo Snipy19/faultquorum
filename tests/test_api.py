@@ -446,9 +446,8 @@ def test_browser_auth_uses_httponly_cookie_and_logout_clears_it(api_client: Test
     assert api_client.get("/incidents").status_code == 401
 
 
-def test_account_rename_preserves_session_and_invalidates_previous_recovery(api_client, monkeypatch):
-    monkeypatch.setenv("ANALYSIS_RATE_LIMIT_PER_HOUR", "7")
-    assert api_client.get("/pricing").json() == {"analysis_requests_per_hour": 7}
+def test_account_rename_preserves_session_and_invalidates_previous_recovery(api_client):
+    assert api_client.get("/pricing").json() == {"free_analyses_per_day": 5, "reset_timezone": "UTC"}
     assert api_client.get("/ui/account.html").status_code == 200
     assert api_client.get("/ui/account.js").status_code == 200
     assert api_client.get("/ui/account.css").status_code == 200
@@ -576,7 +575,6 @@ def test_analysis_job_submission_is_durable_and_user_scoped(api_client, monkeypa
 
 def test_analysis_job_retry_reuses_job_without_consuming_another_quota(api_client, monkeypatch):
     monkeypatch.setattr("main.start_analysis_worker", lambda: None)
-    monkeypatch.setenv("ANALYSIS_RATE_LIMIT_PER_HOUR", "1")
     alice = create_account(api_client, "retryalice", "retryalice@example.com")
     bob = create_account(api_client, "retrybob", "retrybob@example.com")
     alice_headers = {
@@ -601,6 +599,7 @@ def test_analysis_job_retry_reuses_job_without_consuming_another_quota(api_clien
     assert second.json()["replayed"] is True
     assert other_user.json()["job_id"] != first.json()["job_id"]
     assert changed.status_code == 409
+    assert api_client.get("/account/analysis-usage", headers=alice_headers).json()["used"] == 1
     alice_id = database.get_user_by_username("retryalice")["id"]
     with database.get_connection() as conn:
         rows = conn.execute(
@@ -670,26 +669,35 @@ def test_analysis_metrics_are_authenticated_and_user_scoped(api_client, monkeypa
     assert bob_metrics.json()["total_analyses"] == 0
 
 
-def test_analysis_rate_limit_is_enforced_before_expensive_work(api_client, monkeypatch):
+def test_daily_analysis_limit_blocks_all_entry_points_and_resets(api_client, monkeypatch):
+    from main import analysis_quota_day
+
+    day = analysis_quota_day()
+    monkeypatch.setattr("main.analysis_quota_day", lambda: day)
+    monkeypatch.setattr("main.get_graph_app", lambda: pytest.fail("Exhausted accounts cannot start the graph"))
+    assert api_client.get("/account/analysis-usage").status_code == 401
     account = create_account(api_client, "limiteduser", "limited@example.com")
     headers = {"Authorization": f"Bearer {account['access_token']}"}
-    monkeypatch.setenv("ANALYSIS_RATE_LIMIT_PER_HOUR", "1")
-    monkeypatch.setattr("main.start_analysis_worker", lambda: None)
-
-    first = api_client.post(
-        "/analyze/jobs",
-        json={"raw_log": "CRITICAL checkout-api database timeout"},
-        headers=headers,
-    )
-    second = api_client.post(
-        "/analyze/jobs",
-        json={"raw_log": "CRITICAL checkout-api database timeout"},
-        headers=headers,
-    )
-
+    retry_headers = {**headers, "Idempotency-Key": "first-analysis-123"}
+    payload = {"raw_log": "CRITICAL checkout-api database timeout"}
+    first = api_client.post("/analyze/jobs", json=payload, headers=retry_headers)
     assert first.status_code == 202
-    assert second.status_code == 429
-    assert second.headers["retry-after"] == "3600"
+    for _ in range(4):
+        assert api_client.post("/analyze/jobs", json=payload, headers=headers).status_code == 202
+    replay = api_client.post("/analyze/jobs", json=payload, headers=retry_headers)
+    assert replay.status_code == 202 and replay.json()["job_id"] == first.json()["job_id"]
+    for path in ("/analyze/jobs", "/analyze", "/analyze/stream"):
+        blocked = api_client.post(path, json=payload, headers=headers)
+        assert blocked.status_code == 429
+        assert 1 <= int(blocked.headers["retry-after"]) <= 86400
+    usage = api_client.get("/account/analysis-usage", headers=headers).json()
+    assert usage == {"limit": 5, "used": 5, "remaining": 0, "resets_at": (day + timedelta(days=1)).isoformat()}
+    user_id = database.get_user_by_username("limiteduser")["id"]
+    with database.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) AS total FROM analysis_jobs WHERE user_id = ?", (user_id,)).fetchone()["total"] == 5
+    monkeypatch.setattr("main.analysis_quota_day", lambda: day + timedelta(days=1))
+    assert api_client.post("/analyze/jobs", json=payload, headers=headers).status_code == 202
+    assert api_client.get("/account/analysis-usage", headers=headers).json()["remaining"] == 4
 
 
 def test_disabled_embedded_worker_is_not_started_on_job_submission(api_client, monkeypatch):

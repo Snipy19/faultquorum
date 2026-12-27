@@ -13,6 +13,7 @@ import json
 import re
 import logging
 import hashlib
+import math
 import time
 import shutil
 from contextlib import asynccontextmanager
@@ -37,10 +38,11 @@ from db.database import (
     complete_signup_verification,
     get_user_by_google_id, create_google_user,
     save_otp, get_otp, delete_otp, verify_otp, consume_otp,
-    create_analysis_job, get_analysis_job, get_idempotent_analysis_job,
+    create_analysis_job, get_analysis_job,
     get_analysis_metrics_summary, get_admin_summary, record_user_activity,
     request_analysis_job_cancel,
-    consume_rate_limit
+    consume_rate_limit, reserve_daily_analysis, daily_analysis_usage,
+    FREE_DAILY_ANALYSIS_LIMIT, DailyAnalysisLimitReached,
 )
 from db.database import get_connection
 from auth import (
@@ -81,7 +83,6 @@ def validate_runtime_config() -> None:
     mode = environment()
     integer_setting("LOGIN_RATE_LIMIT_PER_15_MIN", 10, 1, 10000)
     integer_setting("LOGIN_IP_RATE_LIMIT_PER_15_MIN", 60, 1, 10000)
-    integer_setting("ANALYSIS_RATE_LIMIT_PER_HOUR", 20, 1, 10000)
     integer_setting("GOOGLE_CLOCK_SKEW_SECONDS", 5, 0, 60)
     if mode != "production":
         return
@@ -318,7 +319,20 @@ def submit_account_feedback(request: FeedbackRequest, user: dict = Depends(get_c
 
 @app.get("/pricing")
 def pricing_details():
-    return {"analysis_requests_per_hour": analysis_rate_limit()}
+    return {"free_analyses_per_day": FREE_DAILY_ANALYSIS_LIMIT, "reset_timezone": "UTC"}
+
+
+@app.get("/account/analysis-usage")
+def account_analysis_usage(response: Response, user: dict = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    day = analysis_quota_day()
+    used = daily_analysis_usage(user["user_id"], day)
+    return {
+        "limit": FREE_DAILY_ANALYSIS_LIMIT,
+        "used": used,
+        "remaining": max(0, FREE_DAILY_ANALYSIS_LIMIT - used),
+        "resets_at": (day + timedelta(days=1)).isoformat(),
+    }
 
 
 @app.get("/admin/feedback", dependencies=[Depends(require_admin)])
@@ -811,26 +825,18 @@ def submit_analysis_job(
         fingerprint = hashlib.sha256(
             json.dumps(fingerprint_input, sort_keys=True).encode("utf-8")
         ).hexdigest()
-        existing = get_idempotent_analysis_job(current_user["user_id"], key_hash)
-        if existing is not None:
-            if existing["request_fingerprint"] != fingerprint:
-                raise HTTPException(status_code=409, detail="Idempotency key was already used for different input")
-            if existing["status"] == "queued" and analysis_worker_enabled():
-                start_analysis_worker()
-            return {
-                "job_id": existing["id"], "status": existing["status"], "replayed": True,
-                "message": "Existing analysis job returned. Poll the job endpoint for its status.",
-            }
-    enforce_analysis_rate_limit(current_user)
+    day = analysis_quota_day()
     try:
         created = create_analysis_job(
-            job_id, current_user["user_id"], initial_state, key_hash, fingerprint
+            job_id, current_user["user_id"], initial_state, key_hash, fingerprint, quota_day=day
         )
+    except DailyAnalysisLimitReached:
+        raise analysis_quota_error(day) from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     # In a split deployment the API only queues work; the standalone worker
     # owns execution. Preserve the local one-container default when enabled.
-    if analysis_worker_enabled():
+    if created["status"] == "queued" and analysis_worker_enabled():
         start_analysis_worker()
     return {
         "job_id": created["id"],
@@ -915,23 +921,26 @@ def build_initial_state(request: LogRequest, telemetry_id: str | None = None) ->
     }
 
 
-def analysis_rate_limit() -> int:
-    return integer_setting("ANALYSIS_RATE_LIMIT_PER_HOUR", 20, 1, 10000)
+def analysis_quota_day() -> datetime:
+    return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def analysis_quota_error(day: datetime) -> HTTPException:
+    resets_at = day + timedelta(days=1)
+    retry_after = max(1, math.ceil((resets_at - datetime.now(timezone.utc)).total_seconds()))
+    return HTTPException(
+        429,
+        f"You've used all {FREE_DAILY_ANALYSIS_LIMIT} free analyses today. Your allowance resets at 00:00 UTC.",
+        headers={"Retry-After": str(retry_after)},
+    )
 
 
 def enforce_analysis_rate_limit(current_user: dict) -> None:
-    """Protect the costly LLM path with a deployment-configurable quota."""
-    limit = analysis_rate_limit()
-    if not consume_rate_limit(
-        f"analysis:{current_user['user_id']}",
-        limit=limit,
-        window_seconds=60 * 60,
-    ):
-        raise HTTPException(
-            status_code=429,
-            detail="Analysis limit reached. Try again later.",
-            headers={"Retry-After": "3600"},
-        )
+    day = analysis_quota_day()
+    try:
+        reserve_daily_analysis(current_user["user_id"], day)
+    except DailyAnalysisLimitReached:
+        raise analysis_quota_error(day) from None
 
 
 def _sse_event(payload: dict) -> str:

@@ -24,7 +24,14 @@ textarea { resize: vertical; }
 button { justify-self: start; background: #2358d9; border: 1px solid transparent; cursor: pointer; }
 button:disabled { opacity: .7; cursor: wait; }
 :focus-visible { outline: 2px solid #94c5ff; outline-offset: 3px; }
-.plan { color: inherit; font-size: 1.35rem; font-weight: 650; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.plan-card { padding: 1rem; border: 1px solid #344461; border-radius: .7rem; background: #0c1220; }
+.plan-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
+.plan-heading h3 { margin: 0; }
+.plan-label { font-size: .82rem; color: #a8ccff; background: #182a47; border-radius: .4rem; padding: .25rem .45rem; }
+.plan-limit { color: #e5edf8; font-size: 1.15rem; font-weight: 650; }
+#plan-usage { border-top: 1px solid #344461; margin-top: 1rem; padding-top: .55rem; }
+#plan-usage p { margin: .35rem 0; }
 meter { width: 100%; height: .6rem; }
 .password-checks { margin: 0 0 .5rem; padding-inline-start: 1.2rem; color: #b7c8df; font-size: .88rem; }
 .password-checks li[data-met] { color: #86efac; }
