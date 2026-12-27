@@ -1,0 +1,11 @@
+services:
+  incident-api:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /faultquorum/staging/app
+        awslogs-stream: incident-api
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 1m

@@ -66,6 +66,25 @@ The dashboard reports aggregate counts, recent analysis failure types, and the
 state of the API's embedded worker. Active users are distinct authenticated
 accounts that made a request in the last 15 minutes.
 
+## CloudWatch logs on EC2 staging
+
+Create the `/faultquorum/staging/app` log group in Mumbai with seven-day
+retention. Attach an EC2 role that grants `logs:CreateLogStream` and
+`logs:PutLogEvents` for streams in that group. Docker uses the instance profile.
+
+On the staging clone, enable the Compose override and recreate the API:
+
+```bash
+ln -s docker-compose.cloudwatch.yml docker-compose.override.yml
+docker compose up -d --force-recreate --no-build incident-api
+```
+
+Check `/health/ready`, then look for startup and health-request messages in the
+`incident-api` stream. Docker uses a bounded, non-blocking buffer so a logging
+failure does not block application output. Buffered messages can be dropped
+if the buffer fills. To revert this setup, unlink the override symlink and
+recreate the API.
+
 ## Publishing a release image
 
 The release workflow publishes a versioned image to GitHub Container Registry
