@@ -19,6 +19,8 @@
         button:disabled { opacity: .6; cursor: wait; }
         #status[data-error] { color: #fca5a5; }
         li { padding: .25rem 0; }
+        #feedback-list li { overflow-wrap: anywhere; }
+        #feedback-list p { margin: .35rem 0 .8rem; white-space: pre-wrap; }
     </style>
 </head>
 <body>
@@ -52,6 +54,11 @@
         <section>
             <h2>Recent analysis failures</h2>
             <ul id="failures"></ul>
+        </section>
+        <section>
+            <h2>Recent feedback</h2>
+            <p id="feedback-status" role="status"></p>
+            <ul id="feedback-list"></ul>
         </section>
     </div>
 </main>
@@ -88,6 +95,7 @@
                 failures.append(row);
             }
             metrics.hidden = false;
+            await refreshFeedback();
             delete statusLine.dataset.error;
             statusLine.textContent = `Updated ${formatTime(data.refreshed_at)} · Refreshes every 30 seconds`;
         } catch (error) {
@@ -96,6 +104,28 @@
             statusLine.textContent = error.message;
         } finally {
             refreshButton.disabled = false;
+        }
+    }
+
+    async function refreshFeedback() {
+        const list = document.getElementById("feedback-list");
+        list.replaceChildren();
+        try {
+            const response = await fetch("/admin/feedback", { cache: "no-store" });
+            if (!response.ok) throw new Error();
+            const { feedback } = await response.json();
+            show("feedback-status", feedback.length ? "" : "No feedback submitted yet.");
+            for (const item of feedback) {
+                const row = document.createElement("li");
+                const heading = document.createElement("strong");
+                heading.textContent = `${item.category} · ${item.username} · ${formatTime(item.created_at)}`;
+                const message = document.createElement("p");
+                message.textContent = item.message;
+                row.append(heading, message);
+                list.append(row);
+            }
+        } catch {
+            show("feedback-status", "Feedback is unavailable. Try refreshing.");
         }
     }
 

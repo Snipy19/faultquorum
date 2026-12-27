@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Account | FaultQuorum</title>
+    <link rel="stylesheet" href="account.css">
+    <script src="account.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="index.html">FaultQuorum</a>
+        <a href="index.html">Back to dashboard</a>
+    </header>
+    <main>
+        <nav aria-label="Account navigation">
+            <a href="#profile">Account</a>
+            <a href="#feedback">Feedback</a>
+            <a href="#pricing">Pricing</a>
+        </nav>
+        <section id="profile">
+            <h1>Account</h1>
+            <p id="profile-status" role="status">Loading account…</p>
+            <p id="sign-in" hidden><a href="login.html">Sign in</a> to manage your account and send feedback.</p>
+            <div id="account-settings" hidden>
+                <dl>
+                    <div><dt>Email</dt><dd id="email"></dd></div>
+                    <div><dt>Sign-in method</dt><dd id="sign-in-method"></dd></div>
+                </dl>
+                <form id="username-form">
+                    <label for="username">Username</label>
+                    <p class="hint" id="username-hint">Use 3–32 letters, numbers, underscores, or hyphens. Username sign-in and password recovery use your new username after saving.</p>
+                    <input id="username" name="username" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" aria-describedby="username-hint" required>
+                    <button type="submit">Save username</button>
+                    <p class="notice" id="username-status" role="status"></p>
+                </form>
+                <a href="forgot-password.html">Reset password</a>
+            </div>
+        </section>
+        <section id="feedback">
+            <h2>Feedback</h2>
+            <p id="feedback-guest"><a href="login.html">Sign in</a> to report a bug or suggest an improvement.</p>
+            <form id="feedback-form" hidden>
+                <label for="category">Category</label>
+                <select id="category" name="category">
+                    <option value="bug">Bug</option>
+                    <option value="suggestion">Suggestion</option>
+                    <option value="other">Other</option>
+                </select>
+                <label for="message">Message</label>
+                <p class="hint" id="feedback-hint">Keep passwords, API keys and private incident logs out of feedback.</p>
+                <textarea id="message" name="message" rows="5" maxlength="2000" aria-describedby="feedback-hint" required></textarea>
+                <button type="submit">Send feedback</button>
+                <p class="notice" id="feedback-status" role="status"></p>
+            </form>
+        </section>
+        <section id="pricing">
+            <h2>Pricing</h2>
+            <p class="plan">Free access</p>
+            <p>FaultQuorum currently has no paid plans.</p>
+            <p id="analysis-limit" role="status">Loading analysis limit…</p>
+        </section>
+    </main>
+</body>
+</html>

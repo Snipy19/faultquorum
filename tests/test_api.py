@@ -266,6 +266,7 @@ def test_admin_dashboard_requires_an_allowlisted_google_session(api_client, monk
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "real-client-id.apps.googleusercontent.com")
     assert api_client.get("/admin").status_code == 401
     assert api_client.get("/admin/summary").status_code == 401
+    assert api_client.get("/admin/feedback").status_code == 401
     assert api_client.get("/ui/admin_console.html").status_code == 404
 
     def verify_google(token, *_args, **_kwargs):
@@ -275,6 +276,10 @@ def test_admin_dashboard_requires_an_allowlisted_google_session(api_client, monk
     monkeypatch.setattr(google_id_token, "verify_oauth2_token", verify_google)
     assert api_client.post("/auth/google", json={"id_token": "other"}).status_code == 200
     assert api_client.get("/admin/summary").status_code == 403
+    assert api_client.get("/admin/feedback").status_code == 403
+    assert api_client.post("/account/feedback", json={
+        "category": "bug", "message": "Export failed. password=example-sensitive-string",
+    }).status_code == 201
     assert api_client.get("/auth/session").json() == {"is_admin": False}
 
     admin_login = api_client.post("/auth/google", json={"id_token": "admin"})
@@ -288,8 +293,16 @@ def test_admin_dashboard_requires_an_allowlisted_google_session(api_client, monk
     assert summary.json()["accounts"] == 2
     assert summary.json()["reports"] == 0
     assert admin_email not in summary.text
+    feedback = api_client.get("/admin/feedback")
+    assert feedback.status_code == 200
+    assert feedback.json()["feedback"][0]["category"] == "bug"
+    assert "Export failed" in feedback.text
+    assert "example-sensitive-string" not in feedback.text
 
-    username = admin_login.json()["username"]
+    username = "renamed-admin"
+    assert api_client.post("/account/username", json={"username": username}).status_code == 200
+    assert api_client.get("/auth/session").json() == {"is_admin": True}
+    assert api_client.post("/auth/google", json={"id_token": "admin"}).json()["username"] == username
     database.update_user_password(username, hash_password("StrongPass123!"))
     assert api_client.post("/login", json={
         "username": username, "password": "StrongPass123!",
@@ -431,6 +444,35 @@ def test_browser_auth_uses_httponly_cookie_and_logout_clears_it(api_client: Test
     assert signed_out.status_code == 200
     assert 'access_token=""' in signed_out.headers["set-cookie"]
     assert api_client.get("/incidents").status_code == 401
+
+
+def test_account_rename_preserves_session_and_invalidates_previous_recovery(api_client, monkeypatch):
+    monkeypatch.setenv("ANALYSIS_RATE_LIMIT_PER_HOUR", "7")
+    assert api_client.get("/pricing").json() == {"analysis_requests_per_hour": 7}
+    assert api_client.get("/ui/account.html").status_code == 200
+    assert api_client.get("/ui/account.js").status_code == 200
+    assert api_client.get("/ui/account.css").status_code == 200
+    assert api_client.get("/account").status_code == 401
+    assert api_client.post("/account/username", json={"username": "renamed"}).status_code == 401
+    create_account(api_client, "taken", "taken@example.com")
+    create_account(api_client, "original", "original@example.com")
+    user_id = database.get_user_by_username("original")["id"]
+    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+    database.save_otp("original", "123456", expires_at, user_id=user_id)
+
+    assert api_client.post("/account/username", json={"username": "taken"}).status_code == 409
+    assert api_client.get("/account").json()["username"] == "original"
+    assert api_client.post("/account/username", json={"username": "two names"}).status_code == 422
+    assert api_client.post("/account/username", json={"username": "renamed"}).status_code == 200
+    assert api_client.get("/account").json()["username"] == "renamed"
+    assert api_client.get("/incidents").status_code == 200
+    assert database.get_user_by_username("renamed")["id"] == user_id
+    assert database.get_otp("original") is None
+    assert not database.save_otp("original", "123456", expires_at, user_id=user_id)
+
+    login = {"password": "StrongPass123!"}
+    assert api_client.post("/login", json={**login, "username": "original"}).status_code == 401
+    assert api_client.post("/login", json={**login, "username": "renamed"}).status_code == 200
 
 
 def test_protected_routes_reject_missing_authentication(api_client: TestClient):

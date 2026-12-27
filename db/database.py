@@ -153,9 +153,24 @@ def init_db():
                 username TEXT PRIMARY KEY,
                 otp TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                user_id TEXT
+            )
+        """)
+        if _uses_postgres():
+            conn.execute("ALTER TABLE password_reset_otps ADD COLUMN IF NOT EXISTS user_id TEXT")
+        elif not any(row[1] == "user_id" for row in conn.execute("PRAGMA table_info(password_reset_otps)")):
+            conn.execute("ALTER TABLE password_reset_otps ADD COLUMN user_id TEXT")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS account_feedback (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                category TEXT NOT NULL,
+                message TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
         """)
+        conn.execute("CREATE INDEX IF NOT EXISTS account_feedback_created_idx ON account_feedback (created_at, id)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS signup_verifications (
                 id TEXT PRIMARY KEY,
@@ -251,6 +266,51 @@ def get_user_by_email(email: str):
         return dict(row) if row else None
 
 
+def get_account(user_id: str):
+    with get_connection() as conn:
+        row = conn.execute("SELECT username, email, google_id FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row:
+            return {"username": row["username"], "email": row["email"], "google_sign_in": bool(row["google_id"])}
+        return None
+
+
+def change_account_username(user_id: str, username: str) -> str:
+    try:
+        with get_connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute(
+                "SELECT username FROM users WHERE id = ?" + (" FOR UPDATE" if conn.postgres else ""),
+                (user_id,),
+            ).fetchone()
+            if current is None:
+                return "missing"
+            if current["username"] != username:
+                conn.execute("UPDATE users SET username = ? WHERE id = ?", (username, user_id))
+                conn.execute("DELETE FROM password_reset_otps WHERE username IN (?, ?)", (current["username"], username))
+    except Exception as error:
+        if getattr(error, "sqlstate", None) == "23505" or getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+            return "taken"
+        raise
+    return "saved"
+
+
+def save_account_feedback(feedback_id: str, user_id: str, category: str, message: str):
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO account_feedback (id, user_id, category, message, created_at) VALUES (?, ?, ?, ?, ?)",
+            (feedback_id, user_id, category, message, datetime.now(timezone.utc).isoformat()),
+        )
+
+
+def recent_account_feedback():
+    with get_connection() as conn:
+        return [dict(row) for row in conn.execute(
+            "SELECT users.username, account_feedback.category, account_feedback.message, account_feedback.created_at "
+            "FROM account_feedback JOIN users ON users.id = account_feedback.user_id "
+            "ORDER BY account_feedback.created_at DESC, account_feedback.id DESC LIMIT 30"
+        )]
+
+
 def update_user_password(username: str, new_password_hash: str):
     with get_connection() as conn:
         conn.execute(
@@ -330,21 +390,26 @@ def complete_signup_verification(challenge_id, record, user_id, now):
         )
         return "created" if created.rowcount == 1 else "conflict"
 
-def save_otp(username: str, otp: str, expires_at: str):
+def save_otp(username: str, otp: str, expires_at: str, *, user_id: str | None = None):
     with get_connection() as conn:
-        values = (username, _otp_digest(otp), expires_at, datetime.now(timezone.utc).isoformat())
-        if _uses_postgres():
-            conn.execute(
-                "INSERT INTO password_reset_otps (username, otp, expires_at, created_at) "
-                "VALUES (?, ?, ?, ?) ON CONFLICT (username) DO UPDATE SET "
-                "otp = EXCLUDED.otp, expires_at = EXCLUDED.expires_at, created_at = EXCLUDED.created_at",
-                values,
-            )
-        else:
-            conn.execute(
-                "INSERT OR REPLACE INTO password_reset_otps (username, otp, expires_at, created_at) VALUES (?, ?, ?, ?)",
-                values,
-            )
+        conn.execute("BEGIN IMMEDIATE")
+        if user_id and not _lock_reset_account(conn, user_id, username):
+            return False
+        conn.execute(
+            "INSERT INTO password_reset_otps (username, otp, expires_at, created_at, user_id) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (username) DO UPDATE SET "
+            "otp = excluded.otp, expires_at = excluded.expires_at, created_at = excluded.created_at, "
+            "user_id = excluded.user_id",
+            (username, _otp_digest(otp), expires_at, datetime.now(timezone.utc).isoformat(), user_id),
+        )
+        return True
+
+
+def _lock_reset_account(conn, user_id: str, username: str) -> bool:
+    return conn.execute(
+        "SELECT id FROM users WHERE id = ? AND username = ?" + (" FOR UPDATE" if conn.postgres else ""),
+        (user_id, username),
+    ).fetchone() is not None
 
 
 def verify_otp(stored_otp: str, candidate_otp: str) -> bool:
@@ -356,19 +421,23 @@ def verify_otp(stored_otp: str, candidate_otp: str) -> bool:
     return secrets.compare_digest(stored_otp, candidate_otp)
 
 
-def consume_otp(username: str, candidate_otp: str) -> bool:
+def consume_otp(username: str, candidate_otp: str, *, password_update: tuple[str, str] | None = None) -> bool:
     """Atomically consume a valid, unexpired OTP exactly once."""
     now = datetime.now(timezone.utc)
     with get_connection() as conn:
         # Serialize the read/delete pair so concurrent password-reset requests
         # cannot both use the same one-time code.
         conn.execute("BEGIN IMMEDIATE")
+        if password_update and not _lock_reset_account(conn, password_update[0], username):
+            return False
         row = conn.execute(
-            "SELECT otp, expires_at FROM password_reset_otps WHERE username = ?"
+            "SELECT otp, expires_at, user_id FROM password_reset_otps WHERE username = ?"
             + (" FOR UPDATE" if _uses_postgres() else ""),
             (username,),
         ).fetchone()
         if row is None:
+            return False
+        if password_update and row["user_id"] not in (None, password_update[0]):
             return False
 
         expires_at = datetime.fromisoformat(row["expires_at"])
@@ -381,6 +450,9 @@ def consume_otp(username: str, candidate_otp: str) -> bool:
             "DELETE FROM password_reset_otps WHERE username = ?",
             (username,),
         ).rowcount
+        if deleted == 1 and password_update:
+            user_id, password_hash = password_update
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
         return deleted == 1
 
 
@@ -392,9 +464,15 @@ def get_otp(username: str):
         return dict(row) if row else None
 
 
-def delete_otp(username: str):
+def delete_otp(username: str, *, candidate_otp: str | None = None, user_id: str | None = None):
     with get_connection() as conn:
-        conn.execute("DELETE FROM password_reset_otps WHERE username = ?", (username,))
+        if candidate_otp is not None:
+            conn.execute(
+                "DELETE FROM password_reset_otps WHERE username = ? AND user_id = ? AND otp = ?",
+                (username, user_id, _otp_digest(candidate_otp)),
+            )
+        else:
+            conn.execute("DELETE FROM password_reset_otps WHERE username = ?", (username,))
 
 
 # ---------- INCIDENT FUNCTIONS ----------

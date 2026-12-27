@@ -186,7 +186,7 @@
     <div class="topbar-right">
         <span class="status-pill">&#9679; Service Online</span>
         <div class="user-chip">
-            <span id="usernameDisplay"></span>
+            <a class="logout-btn" href="account.html" id="accountLink">Account</a>
             <a id="adminLink" class="logout-btn" href="/admin" hidden>Admin</a>
             <button class="logout-btn" onclick="logout()">Logout</button>
         </div>
@@ -303,7 +303,9 @@
     // Browser authentication uses the HttpOnly access-token cookie. The API
     // still accepts bearer headers for CLI/API clients, but the UI never reads
     // or stores the JWT in JavaScript-accessible storage.
-    document.getElementById("usernameDisplay").textContent = localStorage.getItem("username") || "";
+    const accountLink = document.getElementById("accountLink");
+    const displayUsername = localStorage.getItem("username");
+    if (displayUsername) accountLink.textContent = displayUsername;
 
     function authHeaders() {
         return {};

@@ -31,7 +31,8 @@ from google.auth.transport import requests as google_requests
 
 from db.database import (
     init_db, save_incident, get_all_incidents, get_incident_by_id, delete_incident,
-    get_user_by_username, get_user_by_email, update_user_password,
+    get_user_by_username, get_user_by_email, get_account, change_account_username,
+    save_account_feedback, recent_account_feedback,
     save_signup_verification, get_signup_verification, renew_signup_verification,
     complete_signup_verification,
     get_user_by_google_id, create_google_user,
@@ -268,6 +269,58 @@ def require_admin(user: dict = Depends(get_current_user)) -> None:
 def session_capabilities(response: Response, user: dict = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store"
     return {"is_admin": is_admin_session(user)}
+
+
+class UsernameUpdate(BaseModel):
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class FeedbackRequest(BaseModel):
+    category: Literal["bug", "suggestion", "other"]
+    message: str = Field(min_length=1, max_length=2000)
+
+
+@app.get("/account")
+def account_details(response: Response, user: dict = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    profile = get_account(user["user_id"])
+    if profile is None:
+        raise HTTPException(401, "Account unavailable")
+    return profile
+
+
+@app.post("/account/username")
+def update_username(request: UsernameUpdate, user: dict = Depends(get_current_user)):
+    result = change_account_username(user["user_id"], request.username)
+    if result == "missing":
+        raise HTTPException(401, "Account unavailable")
+    if result == "taken":
+        raise HTTPException(409, "Username already taken")
+    return {"username": request.username}
+
+
+@app.post("/account/feedback", status_code=201)
+def submit_account_feedback(request: FeedbackRequest, user: dict = Depends(get_current_user)):
+    message = request.message.strip()
+    if not message:
+        raise HTTPException(422, "Enter a feedback message")
+    user_id = user["user_id"]
+    if not consume_rate_limit(f"feedback:{user_id}", 5, 3600):
+        raise HTTPException(429, "Feedback limit reached. Try again later.", headers={"Retry-After": "3600"})
+    feedback_id = str(uuid.uuid4())
+    save_account_feedback(feedback_id, user_id, request.category, redact_sensitive_data(message))
+    return {"id": feedback_id}
+
+
+@app.get("/pricing")
+def pricing_details():
+    return {"analysis_requests_per_hour": analysis_rate_limit()}
+
+
+@app.get("/admin/feedback", dependencies=[Depends(require_admin)])
+def admin_feedback(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"feedback": recent_account_feedback()}
 
 
 @app.get("/admin", dependencies=[Depends(require_admin)], include_in_schema=False)
@@ -566,7 +619,7 @@ def forgot_password(request: ForgotPasswordRequest):
         raise HTTPException(status_code=404, detail="No account exists for this username.")
     if not user["email"]:
         raise HTTPException(status_code=400, detail="This account has no recovery email configured.")
-    if not consume_rate_limit(f"password-reset-request:{request.username}", 5, 3600):
+    if not consume_rate_limit(f"password-reset-request:{user['id']}", 5, 3600):
         raise HTTPException(
             status_code=429,
             detail="Too many password reset requests. Please try again later.",
@@ -575,12 +628,13 @@ def forgot_password(request: ForgotPasswordRequest):
 
     otp = f"{secrets.randbelow(1_000_000):06d}"
     expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
-    save_otp(request.username, otp, expires_at)
+    if not save_otp(request.username, otp, expires_at, user_id=user["id"]):
+        raise HTTPException(409, "Username changed. Please try again with your current username.")
 
     try:
         send_otp_email(user["email"], otp)
     except Exception as e:
-        delete_otp(request.username)
+        delete_otp(request.username, candidate_otp=otp, user_id=user["id"])
         print(f"[FORGOT PASSWORD] Failed to send email: {type(e).__name__}")
         raise HTTPException(status_code=503, detail="Could not send OTP email. Check the configured recovery mailbox and try again.")
 
@@ -588,25 +642,27 @@ def forgot_password(request: ForgotPasswordRequest):
 
 
 def _validate_otp(username: str, otp: str):
-    if not consume_rate_limit(f"password-reset-attempt:{username}", 10, 3600):
+    user = get_user_by_username(username)
+    if not user:
+        raise HTTPException(400, "No OTP request found. Please request a new one.")
+    if not consume_rate_limit(f"password-reset-attempt:{user['id']}", 10, 3600):
         raise HTTPException(
             status_code=429,
             detail="Too many OTP attempts. Please request a new code later.",
             headers={"Retry-After": "3600"},
         )
     record = get_otp(username)
-    if record is None:
+    if record is None or record["user_id"] not in (None, user["id"]):
         raise HTTPException(status_code=400, detail="No OTP request found. Please request a new one.")
     expires_at = datetime.fromisoformat(record["expires_at"])
     if expires_at.tzinfo is None:
         # Preserve compatibility with OTP rows created before UTC timestamps.
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if datetime.now(timezone.utc) > expires_at:
-        delete_otp(username)
         raise HTTPException(status_code=400, detail="OTP has expired. Please request a new one.")
     if not verify_otp(record["otp"], otp):
         raise HTTPException(status_code=400, detail="Incorrect OTP.")
-    return record
+    return user["id"]
 
 
 @app.post("/verify-reset-otp")
@@ -617,16 +673,14 @@ def verify_reset_otp(request: VerifyOtpRequest):
 
 @app.post("/reset-password")
 def reset_password(request: ResetPasswordRequest):
-    _validate_otp(request.username, request.otp)
+    user_id = _validate_otp(request.username, request.otp)
     password_error = password_policy_error(request.new_password)
     if password_error:
         raise HTTPException(status_code=400, detail=password_error)
 
     new_hash = hash_password(request.new_password)
-    if not consume_otp(request.username, request.otp):
+    if not consume_otp(request.username, request.otp, password_update=(user_id, new_hash)):
         raise HTTPException(status_code=400, detail="OTP has already been used. Please request a new one.")
-    update_user_password(request.username, new_hash)
-
     return {"message": "Password reset successful. You can now sign in."}
 
 
@@ -821,9 +875,13 @@ def build_initial_state(request: LogRequest, telemetry_id: str | None = None) ->
     }
 
 
+def analysis_rate_limit() -> int:
+    return integer_setting("ANALYSIS_RATE_LIMIT_PER_HOUR", 20, 1, 10000)
+
+
 def enforce_analysis_rate_limit(current_user: dict) -> None:
     """Protect the costly LLM path with a deployment-configurable quota."""
-    limit = integer_setting("ANALYSIS_RATE_LIMIT_PER_HOUR", 20, 1, 10000)
+    limit = analysis_rate_limit()
     if not consume_rate_limit(
         f"analysis:{current_user['user_id']}",
         limit=limit,
