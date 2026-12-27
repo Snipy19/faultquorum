@@ -1,0 +1,13 @@
+[Unit]
+Description=Deploy the latest CI-approved FaultQuorum staging revision
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/multi-agent-incident-response-system
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=/usr/bin/python3 -u /usr/local/lib/faultquorum/staging_cd.py
+TimeoutStartSec=30min
+UMask=0077
