@@ -26,13 +26,12 @@
             </div>
             <strong>FaultQuorum</strong>
             <span>Made by <b>Dhruvvv</b></span>
-          </div>
-          <button class="fq-control" autofocus>Skip intro ›</button>`;
+          </div>`;
         const exit = () => scene.close();
         const logo = scene.querySelector("img");
         logo.onerror = exit;
         logo.src = mark;
-        scene.querySelector("button").onclick = exit;
+        scene.addEventListener("cancel", event => event.preventDefault());
         document.body.append(scene);
         scene.showModal();
         const timer = setTimeout(exit, 2950);

@@ -36,10 +36,6 @@
     cursor: pointer;
     font: 500 14px "Segoe UI", sans-serif;
 }
-.fq-intro .fq-control { position: absolute; right: 4vw; bottom: 4vh; margin: 0; width: auto }
-@media (max-height: 480px) {
-    .fq-intro .fq-control { bottom: auto; top: 3vh; padding: 6px 12px }
-}
 .fq-control:hover, .fq-control:focus-visible { background: #123868; outline: 1px solid #67dbff }
 .fq-stage {
     --size: min(46vw, 36vh, 252px);
