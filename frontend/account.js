@@ -151,11 +151,21 @@ handleForm("password-change-form", "password-status", "/account/password", () =>
     return "Password updated.";
 }, fields => ({ ...fields, otp: verifiedPasswordCode }));
 
-// Revealing the signed-in forms changes the position of the linked section.
-const initialSection = document.querySelector("main section:target");
-loadProfile().then(() => {
-    if (initialSection?.matches(":target")) initialSection.scrollIntoView();
-});
+const sectionLinks = Array.from(document.querySelectorAll("main nav a"));
+function showSection() {
+    const selected = sectionLinks.find(link => link.hash === location.hash) || sectionLinks[0];
+    for (const link of sectionLinks) {
+        document.getElementById(link.hash.slice(1)).hidden = link !== selected;
+        if (link === selected) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+    }
+    document.getElementById("section-title").textContent = selected.textContent;
+    document.title = selected.textContent + " | FaultQuorum";
+    window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", showSection);
+showSection();
+loadProfile();
 const analysisLimit = document.getElementById("analysis-limit");
 api("/pricing").then(data => {
     analysisLimit.textContent = `${data.free_analyses_per_day} analyses per account per day`;

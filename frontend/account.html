@@ -16,15 +16,15 @@
         <a href="index.html">Back to dashboard</a>
     </header>
     <main>
-        <div class="banner"><canvas class="trace" aria-hidden="true"></canvas><div class="eyebrow">FaultQuorum</div><div class="page-title">Settings &amp; plans</div></div>
+        <div class="banner"><canvas class="trace" aria-hidden="true"></canvas><div class="eyebrow">FaultQuorum</div><h1 class="page-title" id="section-title">Account</h1></div>
         <nav aria-label="Account navigation">
             <a href="#profile">Account</a>
             <a href="#security">Security</a>
             <a href="#feedback">Feedback</a>
             <a href="#pricing">Pricing</a>
         </nav>
-        <section id="profile">
-            <h1>Account</h1>
+        <section id="profile" aria-label="Account" hidden>
+            <h2>Profile</h2>
             <p id="profile-status" role="status">Loading account…</p>
             <p id="sign-in" hidden><a href="login.html">Sign in</a> to manage your account and send feedback.</p>
             <div id="account-settings" hidden>
@@ -41,7 +41,7 @@
                 </form>
             </div>
         </section>
-        <section id="security">
+        <section id="security" aria-label="Security" hidden>
             <h2>Security</h2>
             <p id="security-guest"><a href="login.html">Sign in</a> to change your password.</p>
             <div id="security-settings" hidden>
@@ -74,8 +74,8 @@
                 <p class="notice" id="password-status" role="status"></p>
             </div>
         </section>
-        <section id="feedback">
-            <h2>Feedback</h2>
+        <section id="feedback" aria-label="Feedback" hidden>
+            <h2>Send feedback</h2>
             <p id="feedback-guest"><a href="login.html">Sign in</a> to report a bug or suggest an improvement.</p>
             <form id="feedback-form" hidden>
                 <label for="category">Category</label>
@@ -91,8 +91,8 @@
                 <p class="notice" id="feedback-status" role="status"></p>
             </form>
         </section>
-        <section id="pricing">
-            <h2>Pricing</h2>
+        <section id="pricing" aria-label="Pricing" hidden>
+            <h2>Available plans</h2>
             <div class="plan-grid">
                 <article class="plan-card">
                     <div class="plan-heading"><h3>Free</h3><span id="current-plan" class="plan-label" hidden>Current plan</span></div>
