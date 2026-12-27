@@ -165,7 +165,7 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
     .admin .banner { padding-bottom: 10px }
 }
 @media(prefers-reduced-motion: no-preference) {
-    .auth-box, .input-panel, .result, main section, .account-menu nav, #verificationForm,
+    .input-panel, .result, main section, .account-menu nav, #verificationForm,
     .progress-panel, #step2, #step3, .settings section:target, #exportStatus:not(:empty) {
         animation: fq-enter .46s cubic-bezier(.21,.75,.31,1) backwards;
     }
@@ -273,7 +273,7 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
     max-width: 100%;
     margin: 0 auto;
     border-radius: 28px;
-    transition: box-shadow .22s, transform .22s;
+    transition: box-shadow .22s;
 }
 #googleSignInDiv:not(:empty) {
     width: fit-content;
@@ -328,6 +328,8 @@ body :is(#analyzeBtn,.auth-box button[type=submit],#submitBtn,.settings form but
 }
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto }
+    .auth-box { animation: fq-fade .34s ease-out }
+    @keyframes fq-fade { from { opacity: 0 } }
     ::view-transition-old(root) { animation: fq-away .16s ease-in both }
     ::view-transition-new(root) { animation: fq-arrive .34s ease-out both }
     .topbar, .banner, .showcase, .sidebar { animation: fq-arrive .4s ease-out both }
@@ -349,13 +351,16 @@ body :is(#analyzeBtn,.auth-box button[type=submit],#submitBtn,.settings form but
         body :is(button, .logout-btn, .settings nav a, .admin header a):not(:disabled) {
             transition: transform .2s, box-shadow .24s, filter .2s;
         }
-        body :is(button:not(.fq-control,.show-password),.logout-btn,.settings nav a,.admin header a):not(:disabled):hover,
+        /* Keep Google's iframe on its native pixel grid while hovering. */
         #googleSignInDiv:not(:empty):hover {
+            box-shadow: 0 0 0 1px #90d8ff, 0 3px 0 #244369, 0 7px 18px #127eff35;
+        }
+        body :is(button:not(.fq-control,.show-password),.logout-btn,.settings nav a,.admin header a):not(:disabled):hover {
             transform: perspective(650px) translateY(-2px) rotateX(4deg);
             filter: brightness(1.1);
             box-shadow: inset 0 1px #bbebff55, 0 3px 0 #112e5c, 0 9px 24px #127eff40;
         }
-        body button:not(:disabled):hover:active, #googleSignInDiv:not(:empty):active {
+        body button:not(:disabled):hover:active {
             transform: translateY(1px);
         }
     }
