@@ -7,13 +7,16 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/ui/brand/favicon.png">
     <link rel="stylesheet" href="account.css">
     <script src="account.js" defer></script>
+<link rel="stylesheet" href="/ui/brand/theme.css">
+<script defer src="/ui/brand/trace.js"></script>
 </head>
-<body>
+<body class="settings">
     <header class="topbar">
         <a class="brand" href="index.html"><img src="/ui/brand/faultquorum-mark.png" width="36" height="36" alt="">FaultQuorum</a>
         <a href="index.html">Back to dashboard</a>
     </header>
     <main>
+        <div class="banner"><canvas class="trace" aria-hidden="true"></canvas><div class="eyebrow">FaultQuorum</div><div class="page-title">Settings &amp; plans</div></div>
         <nav aria-label="Account navigation">
             <a href="#profile">Account</a>
             <a href="#security">Security</a>

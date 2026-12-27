@@ -1,0 +1,172 @@
+:root {
+    color-scheme: dark;
+    --ice: #83e8ff;
+    --dim: #a2b7d3;
+    --line: #253d5d;
+    --glass: linear-gradient(130deg, #112341f5, #091425f5 65%);
+}
+body {
+    background: radial-gradient(ellipse at 65% 0%, #0d2853, transparent 60%), #040b18;
+    background-attachment: fixed;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+    color: #edf6ff;
+}
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(#8acbff29 .85px, transparent 1px) center / 24px 24px;
+    mask-image: linear-gradient(black, transparent 94%);
+    z-index: -1;
+}
+.topbar {
+    background: #050e1ed9;
+    border-color: var(--line);
+    padding: 16px 4vw;
+    align-items: center;
+}
+.brand-name, .brand-text, .settings .brand { font-size: 19px; letter-spacing: -.035em; font-weight: 700 }
+.brand-sub { border-left: 1px solid var(--line); padding-left: 19px; color: var(--dim) }
+.brand img, .signature img, .brand-row img { filter: drop-shadow(0 0 14px #268aff55) }
+.trace { position: absolute; pointer-events: none; display: block }
+.eyebrow, .sidebar-title, .input-label, .access label {
+    font: 600 11px/1.5 "Segoe UI", sans-serif;
+    color: #b8ceeb;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+}
+.eyebrow { color: var(--ice); letter-spacing: .18em; display: flex; align-items: center; gap: 12px }
+.eyebrow::before { content: ""; width: 26px; height: 2px; background: currentColor; box-shadow: 0 0 12px #1cbfff }
+.banner { position: relative; isolation: isolate; padding: 26px 0 32px }
+.banner .trace { right: 0; top: 0; height: 100%; width: 46%; z-index: -1; mask-image: linear-gradient(90deg, transparent, black 55%, transparent) }
+.page-title, .auth-box h1, .admin h1 {
+    font-size: clamp(28px, 3.1vw, 44px);
+    line-height: 1.15;
+    letter-spacing: -.045em;
+    font-weight: 680;
+    margin: 12px 0;
+}
+.page-subtitle, .subtitle, .empty-sidebar, .incident-time, .toggle-row, .divider, .loading { color: var(--dim); line-height: 1.55 }
+.page-subtitle { margin: 0; font-size: 15px; max-width: 60% }
+.auth-box, .input-panel, .card, .report-box, .progress-panel, main section {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: inset 0 1px #b8e5ff12, 0 18px 50px #0002;
+}
+body :is(input:not([type=checkbox]), textarea, select) {
+    background: #040d1e;
+    color: #e9f4ff;
+    border: 1px solid #304662;
+    border-radius: 10px;
+    padding: 13px 15px;
+    transition: border-color .2s, box-shadow .2s;
+}
+body :is(input:not([type=checkbox]), textarea, select):focus {
+    border-color: #54c3ff;
+    box-shadow: 0 0 0 3px #208bff26;
+}
+body :is(input,textarea)::placeholder { color: #8ba1c1; opacity: 1 }
+body :focus-visible { outline: 2px solid var(--ice); outline-offset: 3px }
+:is(.auth-box,main) button:not(.show-password,#toggleLink), #analyzeBtn, .result-bottom-actions button {
+    background: linear-gradient(112deg, #236cf5, #244ad7);
+    color: white;
+    font-weight: 600;
+    padding: 13px 21px;
+    border-radius: 10px;
+    box-shadow: inset 0 1px #96ebff66, 0 5px 22px #075aff30;
+}
+button, a, summary { transition: transform .18s, filter .18s, background-color .18s; cursor: pointer }
+button:not(:disabled):hover { transform: translateY(-2px); filter: brightness(1.18) }
+body button:disabled { opacity: .58; cursor: default }
+a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
+.access { gap: 5vw; padding: 42px 5vw; min-height: 100dvh }
+.showcase { position: relative; width: min(50vw, 720px); height: clamp(580px, 78vh, 820px); display: flex; flex-direction: column }
+.signature { display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 700; letter-spacing: -.05em }
+.pitch { margin-top: auto; margin-bottom: auto; padding-bottom: 20%; z-index: 1 }
+.pitch p { font-size: clamp(50px, 5.8vw, 96px); font-weight: 700; letter-spacing: -.065em; line-height: 1.03; margin-top: 20px }
+.pitch em { font-style: normal; color: var(--ice); background: linear-gradient(110deg, #a0fbff, #509bff); background-clip: text; -webkit-text-fill-color: transparent }
+.showcase .trace { bottom: 1%; width: 145%; left: -25%; height: 49%; mask-image: linear-gradient(90deg, transparent, black 30%, black 70%,transparent) }
+.showcase small { color: #a1b9dd; letter-spacing: .12em }
+.showcase b { color: var(--ice) }
+.auth-box { position: relative; width: min(100%, 440px); padding: clamp(22px, 3.2vw, 42px); border-top-color: #528ac2 }
+.auth-box h1 { margin-top: 0; font-size: 32px }
+.auth-box .subtitle { font-size: 14px }
+#toggleLink { display: inline; padding: 0; margin: 0; width: auto; background: none; color: #78caff; font: inherit }
+.auth-box #verificationForm button[type=button] { background: #122442; box-shadow: none; margin-top: 10px }
+@media(min-width:901px) { .auth-box .brand-row { display: none } }
+@media(max-width:900px) {
+    .showcase { display: none }
+    .access { padding: 22px 12px; background: radial-gradient(ellipse at 50% 20%, #114788, transparent 66%), #030814 }
+    .auth-box { padding: clamp(14px, 5vw, 32px) }
+    .brand-sub { display: none }
+}
+.workspace .layout { grid-template-columns: minmax(240px,23%) minmax(0,1fr); max-width: 1500px }
+.sidebar { padding: 40px 20px; border-color: var(--line); background: #030b1899 }
+.sidebar-title .refresh-btn { background: transparent; color: #81ccff; padding: 7px 0 }
+.incident-item {
+    display: block; font: inherit; text-align: left; width: 100%;
+    background: #0e1d32a8; border-color: #1c2e49;
+    margin-bottom: 10px; padding: 16px; overflow-wrap: anywhere;
+}
+.incident-item:hover, .incident-item.active { border-color: #317cca; background: #10284b }
+.incident-time { font-size: 11px; margin-bottom: 8px }
+.incident-snippet { font-size: 13px; line-height: 1.5 }
+.incident-conf { padding: 3px 9px; margin-top: 10px }
+.status-pill { background: #07342e; color: #76f5d3; border-color: #1d5954 }
+.logout-btn { background: #0e1d32; color: #c4d8f4; padding: 7px 11px; text-decoration: none }
+.account-menu summary { max-width: 19ch; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.workspace .main { padding: 26px clamp(22px,4vw,68px) 68px; min-width: 0 }
+.input-panel { padding: clamp(16px,2.2vw,34px); border-top-color: #3e699c }
+#logInput { min-height: clamp(145px,23vh,280px); font: 14px/1.7 Consolas,monospace; padding: 18px }
+.input-panel > label::before { content: ">_"; color: var(--ice); margin-right: 10px; font: bold 15px monospace }
+.input-panel select { text-transform: none; letter-spacing: normal; font-size: 14px; max-width: 100% }
+.analysis-options label { max-width: 100% }
+.action-row { flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 20px; margin-top: 24px }
+#analyzeBtn::after { content: "\2192"; margin-left: 10px }
+.result, .error-msg, .admin li { overflow-wrap: anywhere }
+.finding-text, .finding-text .conf, .confidence-reason, .report-note, .download-label { color: var(--dim) }
+.section-title { flex-wrap: wrap }
+.settings main { width: min(100% - 2rem,58rem); margin-top: 1rem }
+.settings nav { gap: 8px }
+.settings nav a, .admin header a { padding: 9px 14px; border-radius: 10px; background: #112541; color: #c4e7ff; text-decoration: none }
+.settings nav a:hover, .settings section:target { border-color: #328bde; box-shadow: 0 0 0 1px #328bde }
+.settings section, .admin section { padding: clamp(18px,3vw,32px) }
+.settings .plan-card:first-child { background: linear-gradient(140deg,#10355d,#071325); border-color: #3083d1 }
+.admin main { padding-top: 10px }
+.admin h1 { font-size: clamp(23px,4vw,36px) }
+.admin dl div { background: #061329b3; border: 1px solid #223c5e; border-radius: 14px; padding: 16px }
+.admin dd { font-size: 25px; color: var(--ice); overflow-wrap: anywhere }
+.admin dt { font-size: 14px }
+@media(max-width: 800px) {
+    .workspace .layout { display: flex; flex-direction: column }
+    .workspace .main { padding: 8px 16px 28px; order: -1 }
+    .sidebar { min-height: 0; border: none; padding: 22px 16px }
+    .page-subtitle { max-width: 100%; font-size: 14px }
+    .banner .trace { width: 70%; opacity: .32 }
+    .topbar, .topbar-right, .user-chip, .finding-row { flex-wrap: wrap; gap: 10px }
+    .workspace .topbar-right { justify-content: space-between; width: 100%; position: relative }
+    .account-menu { position: static }
+    .account-menu nav { max-width: 100% }
+    .status-pill { font-size: 11px; padding: 5px 9px }
+    .account-menu summary { max-width: 14ch }
+    .logout-btn { padding: 6px 8px }
+    .action-row button { width: 100% }
+    .auth-box input, #logInput, .settings input { font-size: 16px }
+    .finding-angle { width: 100% }
+    .admin .banner { padding-bottom: 10px }
+}
+@media(prefers-reduced-motion: no-preference) {
+    .auth-box, .input-panel, .result, main section, .account-menu nav, #verificationForm {
+        animation: fq-enter .46s cubic-bezier(.21,.75,.31,1) backwards;
+    }
+    @keyframes fq-enter {
+        from { opacity: 0; transform: perspective(850px) translateY(12px) rotateX(-3deg) }
+    }
+}
+@media(prefers-reduced-motion: reduce) {
+    body * { transition: none !important }
+    button:not(:disabled):hover { transform: none }
+}

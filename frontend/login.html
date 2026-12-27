@@ -55,11 +55,22 @@
     .forgot-row { text-align: center; margin-top: 8px; font-size: 13px; }
     .forgot-row a { color: #60a5fa; text-decoration: none; cursor: pointer; }
 </style>
+<link rel="stylesheet" href="/ui/brand/theme.css">
+<script defer src="/ui/brand/trace.js"></script>
 </head>
-<body>
+<body class="access">
 <!-- Authentication supports local credentials and Google Identity Services.
      The backend verifies credentials and issues the application JWT. -->
 
+<aside class="showcase" aria-label="FaultQuorum">
+    <div class="signature"><img src="/ui/brand/faultquorum-mark.png" alt="" width="52" height="52">FaultQuorum</div>
+    <div class="pitch">
+        <div class="eyebrow">Multi-agent diagnostics</div>
+        <p>Trace the fault.<br><em>Find the fix.</em></p>
+    </div>
+    <canvas class="trace" aria-hidden="true"></canvas>
+    <small>Made by <b>Dhruvvv</b></small>
+</aside>
 <div class="auth-box">
     <div class="brand-row">
         <img src="/ui/brand/faultquorum-mark.png" width="38" height="38" alt="">
@@ -75,24 +86,24 @@
     <div id="googleSignInDiv"></div>
     <div class="divider">or</div>
 
-    <label>Username</label>
+    <label for="username">Username</label>
     <input type="text" id="username" placeholder="yourusername">
 
-    <label id="emailLabel" style="display:none;">Email</label>
+    <label for="email" id="emailLabel" style="display:none;">Email</label>
     <input type="email" id="email" placeholder="you@example.com" style="display:none;">
 
-    <label>Password</label>
+    <label for="password">Password</label>
     <input type="password" id="password" placeholder="••••••••">
 
     <button id="submitBtn" onclick="submitForm()">Sign In</button>
 
     <div class="forgot-row" id="forgotRow">
-        <a onclick="window.location.href='forgot-password.html'">Forgot Password?</a>
+        <a href="forgot-password.html">Forgot Password?</a>
     </div>
 
     <div class="toggle-row">
         <span id="toggleText">Don't have an account?</span>
-        <a id="toggleLink" onclick="toggleMode()">Create one</a>
+        <button id="toggleLink" type="button" onclick="toggleMode()">Create one</button>
     </div>
     <div class="toggle-row"><a href="account.html#pricing">Pricing</a></div>
     </div>
@@ -277,7 +288,7 @@
             });
             google.accounts.id.renderButton(
                 document.getElementById("googleSignInDiv"),
-                { theme: "outline", size: "large", width: 300 }
+                { theme: "outline", size: "large", width: Math.min(320, document.getElementById("credentialsFields").clientWidth) }
             );
         } catch (err) {
             errorMsg.textContent = "Google sign-in is temporarily unavailable.";

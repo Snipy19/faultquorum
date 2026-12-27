@@ -182,8 +182,10 @@
     .result-bottom-actions { margin-top: 28px; }
 </style>
 <link rel="stylesheet" href="brand/intro.css">
+<link rel="stylesheet" href="/ui/brand/theme.css">
+<script defer src="/ui/brand/trace.js"></script>
 </head>
-<body>
+<body class="workspace">
 <script src="brand/intro.js" data-dashboard></script>
 <!-- The dashboard is a single-page workspace for new analyses, incident
      history, live results, and downloadable reports. -->
@@ -222,11 +224,12 @@
     </div>
 
     <div class="main">
-        <div class="page-title" id="pageTitle">New Incident Analysis</div>
-        <div class="page-subtitle">Submit a raw log entry to run automated root-cause investigation and fix recommendation.</div>
+        <div class="banner"><canvas class="trace" aria-hidden="true"></canvas><div class="eyebrow">Investigation workspace</div>
+        <div class="page-title" id="pageTitle" tabindex="-1">New Incident Analysis</div>
+        <div class="page-subtitle">Analyze logs to identify the root cause and recommended fix.</div></div>
 
         <div class="input-panel" id="inputPanel">
-            <label class="input-label">Log Input</label>
+            <label class="input-label" for="logInput">Log Input</label>
             <textarea id="logInput" placeholder="e.g. CRITICAL: checkout-service reporting database timeout (30s), memory at 96%, disk I/O latency at 800ms..."></textarea>
             <div class="security-warning" id="securityWarning" role="alert">
                 Sensitive data detected. Remove passwords, API keys, tokens, or personal email addresses before submitting this log.
@@ -445,7 +448,7 @@
 
             listEl.innerHTML = "";
             incidents.forEach(inc => {
-                const div = document.createElement("div");
+                const div = document.createElement("button");
                 div.className = "incident-item" + (inc.id === activeIncidentId ? " active" : "");
                 const snippet = inc.raw_log.length > 70 ? inc.raw_log.slice(0, 70) + "..." : inc.raw_log;
                 const conf = inc.root_cause_confidence != null ? (inc.root_cause_confidence * 100).toFixed(0) + "%" : "-";
@@ -455,7 +458,12 @@
                     <div class="incident-snippet">${escapeHtml(snippet)}</div>
                     <span class="incident-conf confidence-tag ${confCls}">${conf}</span>
                 `;
-                div.onclick = () => loadIncidentDetail(inc.id);
+                div.onclick = () => {
+                    loadIncidentDetail(inc.id);
+                    if (matchMedia("(max-width: 800px)").matches) {
+                        document.getElementById("pageTitle").focus();
+                    }
+                };
                 listEl.appendChild(div);
             });
         } catch (err) {
