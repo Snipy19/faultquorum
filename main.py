@@ -741,7 +741,10 @@ def change_account_password(request: NewPasswordRequest, user: dict = Depends(ge
 # ---------- HEALTH CHECK ----------
 
 @app.get("/")
-def health_check():
+def login_page(request: Request, response: Response):
+    if "text/html" in request.headers.get("accept", "").lower():
+        return FileResponse("frontend/login.html", headers={"Cache-Control": "no-store", "Vary": "Accept"})
+    response.headers["Vary"] = "Accept"
     return {"status": "ok", "message": "FaultQuorum API is running"}
 
 

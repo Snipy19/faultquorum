@@ -64,6 +64,10 @@ def test_health_endpoint_is_public(api_client: TestClient):
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    browser_response = api_client.get("/", headers={"Accept": "text/html"})
+    assert browser_response.status_code == 200
+    assert browser_response.headers["content-type"].startswith("text/html")
+    assert "/ui/brand/intro.js" in browser_response.text
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"

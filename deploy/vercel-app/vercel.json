@@ -1,9 +1,6 @@
 {
   "framework": null,
   "outputDirectory": "public",
-  "redirects": [
-    { "source": "/", "destination": "/ui/login.html", "permanent": false }
-  ],
   "headers": [
     { "source": "/:path*", "headers": [
       { "key": "Cache-Control", "value": "private, no-store" },

@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="brand/intro.css">
-<script defer src="brand/intro.js"></script>
+<link rel="stylesheet" href="/ui/brand/intro.css">
+<script defer src="/ui/brand/intro.js"></script>
 <link rel="icon" type="image/png" sizes="32x32" href="/ui/brand/favicon.png">
 <title>Sign In — FaultQuorum</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -98,14 +98,14 @@
     <button id="submitBtn" onclick="submitForm()">Sign In</button>
 
     <div class="forgot-row" id="forgotRow">
-        <a href="forgot-password.html">Forgot Password?</a>
+        <a href="/ui/forgot-password.html">Forgot Password?</a>
     </div>
 
     <div class="toggle-row">
         <span id="toggleText">Don't have an account?</span>
         <button id="toggleLink" type="button" onclick="toggleMode()">Create one</button>
     </div>
-    <div class="toggle-row"><a href="account.html#pricing">Pricing</a></div>
+    <div class="toggle-row"><a href="/ui/account.html#pricing">Pricing</a></div>
     </div>
 
     <form id="verificationForm" hidden>
@@ -195,7 +195,7 @@
                 return;
             }
             localStorage.setItem("username", data.username);
-            window.location.href = "index.html";
+            window.location.href = "/ui/index.html";
 
         } catch (err) {
             errorMsg.textContent = err.message;
@@ -223,7 +223,7 @@
             if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the verification code and try again.");
             if (action === "verify") {
                 localStorage.setItem("username", data.username);
-                window.location.href = "index.html";
+                window.location.href = "/ui/index.html";
                 return;
             }
             const input = document.getElementById("signupCode");
@@ -263,7 +263,7 @@
         .then(({ ok, data }) => {
             if (!ok) throw new Error(data.detail || "Google sign-in failed");
             localStorage.setItem("username", data.username);
-            window.location.href = "index.html";
+            window.location.href = "/ui/index.html";
         })
         .catch(err => {
             errorMsg.textContent = err.message;
