@@ -1,0 +1,136 @@
+.fq-intro[open] {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    color: white;
+    font-family: "Segoe UI", sans-serif;
+    background: radial-gradient(ellipse at 50% 42%, #103879, #071531 35%, #020610 76%);
+    animation: fq-exit .48s 2.4s ease-in both;
+}
+.fq-intro::backdrop { background: transparent }
+.fq-intro::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(#77bfff70 1px, transparent 1.3px) center / 28px 28px;
+    mask-image: radial-gradient(ellipse, transparent 18%, #0007 48%, transparent 75%);
+    animation: fq-depth 3s ease-out both;
+}
+.fq-control {
+    width: auto;
+    margin: 0;
+    padding: 10px 19px;
+    border: 1px solid #7bbdff55;
+    border-radius: 40px;
+    background: #0c192e;
+    color: #d4eaff;
+    cursor: pointer;
+    font: 500 14px "Segoe UI", sans-serif;
+}
+.fq-intro .fq-control { position: absolute; right: 4vw; bottom: 4vh; margin: 0; width: auto }
+@media (max-height: 480px) {
+    .fq-intro .fq-control { bottom: auto; top: 3vh; padding: 6px 12px }
+}
+.fq-control:hover, .fq-control:focus-visible { background: #123868; outline: 1px solid #67dbff }
+.fq-stage {
+    --size: min(46vw, 36vh, 252px);
+    text-align: center;
+    isolation: isolate;
+}
+.fq-orbit {
+    position: relative;
+    margin: 0 auto;
+    width: var(--size);
+    height: var(--size);
+    perspective: 800px;
+}
+.fq-orbit::before {
+    content: "";
+    position: absolute;
+    inset: 49% -120vw;
+    background: radial-gradient(ellipse, white, #4cdcff 3%, #245bff88 11%, transparent 25%);
+    box-shadow: 0 0 35px #277cff66;
+    animation: fq-flare 1.8s both;
+}
+.fq-orbit i {
+    position: absolute;
+    inset: -12%;
+    border: 1px solid #448cff33;
+    border-top: 2px solid #81eaff;
+    border-right-color: #478fff;
+    border-radius: 50%;
+    box-shadow: 0 -3px 14px #318cff33;
+    animation: fq-spin 2.48s cubic-bezier(.16,.6,.19,1) both;
+}
+.fq-orbit i:nth-child(2) { inset: -23%; rotate: 156deg; animation-delay: .09s }
+.fq-orbit i:nth-child(3) { inset: -36%; rotate: 240deg; animation-delay: .17s; border-style: dashed }
+.fq-tile {
+    position: absolute;
+    inset: 0;
+    filter: drop-shadow(0 14px 24px #000a) drop-shadow(0 0 22px #009dff66);
+    animation: fq-land 1.32s cubic-bezier(.19,.83,.22,1) both;
+}
+.fq-tile img { display: block; width: 100% }
+.fq-tile::after {
+    content: "";
+    position: absolute;
+    inset: 6%;
+    border-radius: 17%;
+    background: linear-gradient(115deg, transparent 42%, #abecff80 50%, transparent 58%) 100% / 320% 100%;
+    animation: fq-glint .94s .77s ease-in-out both;
+}
+.fq-stage strong, .fq-stage span {
+    position: relative;
+    display: block;
+    animation: fq-rise .68s .57s ease-out both;
+}
+.fq-stage strong {
+    margin-top: calc(var(--size) * .28);
+    font-size: min(10vw, 8vh, 64px);
+    letter-spacing: -.05em;
+    background: linear-gradient(white 32%, #9bceff);
+    background-clip: text;
+    color: transparent;
+}
+.fq-stage span {
+    margin-top: 1.6vh;
+    font-size: clamp(14px, 2vh, 18px);
+    letter-spacing: .16em;
+    color: #a0b6d7;
+    animation-delay: .85s;
+}
+.fq-stage b { color: #80eaff; font-weight: 600 }
+@keyframes fq-depth { from { transform: scale(.72) } to { transform: scale(1.12) } }
+@keyframes fq-flare {
+    0% { transform: scaleX(0) }
+    34% { transform: scaleX(1.5) scaleY(2) }
+    100% { opacity: .38 }
+}
+@keyframes fq-spin {
+    0% { transform: translateZ(-600px) rotate(-470deg); opacity: 0 }
+    32% { opacity: 1 }
+    75% { opacity: .44 }
+    100% { transform: translateZ(80px) rotate(94deg); opacity: 0 }
+}
+@keyframes fq-land {
+    from { transform: translateZ(-980px) rotateY(-84deg) rotateX(32deg); opacity: 0 }
+    68% { transform: translateZ(43px) rotateY(8deg) }
+    to { transform: translateZ(0) }
+}
+@keyframes fq-glint { to { background-position: 0% } }
+@keyframes fq-rise { from { opacity: 0; transform: translateY(18px) } }
+@keyframes fq-exit { to { opacity: 0; transform: scale(1.12) } }
+@media (prefers-reduced-motion: reduce) {
+    .fq-intro[open], .fq-intro::before, .fq-intro *, .fq-intro *::before, .fq-intro *::after {
+        animation: none;
+    }
+}
