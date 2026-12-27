@@ -49,11 +49,21 @@ with get_connection() as conn:
 
 def build(sha):
     # Never send the live .env, certificates or local database to the builder.
-    with tempfile.TemporaryFile() as archive:
-        run("git", "archive", "--format=tar", sha, stdout=archive)
-        archive.seek(0)
-        run("docker", "build", "--label", f"org.opencontainers.image.revision={sha}",
-            "-t", CANDIDATE, "-", stdin=archive, timeout=1200)
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "source"
+        source.mkdir()
+        with tempfile.TemporaryFile() as archive:
+            run("git", "archive", "--format=tar", sha, stdout=archive)
+            archive.seek(0)
+            run("tar", "-xf", "-", "-C", str(source), stdin=archive)
+        # Compose provides BuildKit on the staging host even without buildx.
+        config = Path(directory) / "build.json"
+        config.write_text(json.dumps({"services": {SERVICE: {
+            "image": CANDIDATE,
+            "build": {"context": str(source), "labels": {"org.opencontainers.image.revision": sha}},
+        }}}))
+        run(*COMPOSE, "-p", "faultquorum-build", "-f", str(config), "build", SERVICE,
+            timeout=1200)
 
 
 def activate(tag, image):
