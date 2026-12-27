@@ -475,6 +475,30 @@ def test_account_rename_preserves_session_and_invalidates_previous_recovery(api_
     assert api_client.post("/login", json={**login, "username": "renamed"}).status_code == 200
 
 
+def test_signed_in_password_change_requires_single_use_code_for_own_account(api_client, monkeypatch):
+    assert api_client.post("/account/password/code").status_code == 401
+    create_account(api_client, "another-user", "another@example.com")
+    create_account(api_client, "password-owner", "owner@example.com")
+    sent = {}
+
+    def capture_code(email, otp):
+        sent[email] = otp
+
+    monkeypatch.setattr("main.send_otp_email", capture_code)
+    assert api_client.post("/account/password/code", json={"username": "another-user"}).status_code == 200
+    assert list(sent) == ["owner@example.com"]
+    otp = sent["owner@example.com"]
+    wrong_otp = "000001" if otp == "000000" else "000000"
+    assert api_client.post("/account/password/verify", json={"otp": wrong_otp}).status_code == 400
+    assert api_client.post("/account/password/verify", json={"otp": otp}).status_code == 200
+    change = {"otp": otp, "new_password": "ChangedPass89!", "username": "another-user"}
+    assert api_client.post("/account/password", json=change).status_code == 200
+    assert api_client.post("/account/password", json=change).status_code == 400
+    assert api_client.post("/login", json={"username": "password-owner", "password": "StrongPass123!"}).status_code == 401
+    assert api_client.post("/login", json={"username": "password-owner", "password": change["new_password"]}).status_code == 200
+    assert api_client.post("/login", json={"username": "another-user", "password": "StrongPass123!"}).status_code == 200
+
+
 def test_protected_routes_reject_missing_authentication(api_client: TestClient):
     """Incident data must never be available to anonymous callers."""
     assert api_client.get("/incidents").status_code == 401

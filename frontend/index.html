@@ -34,6 +34,18 @@
         padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
     }
     .logout-btn:hover { background: #1f2937; color: #f87171; border-color: #7f1d1d; }
+    .account-menu { position: relative; }
+    .account-menu summary { list-style: none; color: #d6e5fc; }
+    .account-menu summary::-webkit-details-marker { display: none; }
+    .account-menu summary::after { content: " ▾"; }
+    .account-menu nav {
+        display: grid; position: absolute; right: 0; top: calc(100% + 8px); z-index: 3;
+        width: max-content; min-width: 10rem; padding: 5px;
+        background: #162034; border: 1px solid #344461; border-radius: 8px;
+        box-shadow: 0 12px 24px #05091299;
+    }
+    .account-menu nav a { color: #d6e5fc; text-decoration: none; padding: 10px 12px; border-radius: 5px; }
+    .account-menu nav a:hover, .account-menu nav a:focus-visible { background: #253657; }
 
     .layout { display: grid; grid-template-columns: 300px 1fr; max-width: 1300px; margin: 0 auto; }
 
@@ -186,7 +198,14 @@
     <div class="topbar-right">
         <span class="status-pill">&#9679; Service Online</span>
         <div class="user-chip">
-            <a class="logout-btn" href="account.html" id="accountLink">Account</a>
+            <details class="account-menu">
+                <summary class="logout-btn" id="accountMenuLabel">Account</summary>
+                <nav aria-label="Account menu">
+                    <a href="account.html#profile">Account settings</a>
+                    <a href="account.html#feedback">Send feedback</a>
+                    <a href="account.html#pricing">Pricing</a>
+                </nav>
+            </details>
             <a id="adminLink" class="logout-btn" href="/admin" hidden>Admin</a>
             <button class="logout-btn" onclick="logout()">Logout</button>
         </div>
@@ -303,9 +322,9 @@
     // Browser authentication uses the HttpOnly access-token cookie. The API
     // still accepts bearer headers for CLI/API clients, but the UI never reads
     // or stores the JWT in JavaScript-accessible storage.
-    const accountLink = document.getElementById("accountLink");
+    const accountMenuLabel = document.getElementById("accountMenuLabel");
     const displayUsername = localStorage.getItem("username");
-    if (displayUsername) accountLink.textContent = displayUsername;
+    if (displayUsername) accountMenuLabel.textContent = displayUsername;
 
     function authHeaders() {
         return {};

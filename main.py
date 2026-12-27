@@ -283,6 +283,10 @@ class FeedbackRequest(BaseModel):
 @app.get("/account")
 def account_details(response: Response, user: dict = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store"
+    return require_account(user)
+
+
+def require_account(user: dict):
     profile = get_account(user["user_id"])
     if profile is None:
         raise HTTPException(401, "Account unavailable")
@@ -389,15 +393,20 @@ class ForgotPasswordRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
 
 
-class ResetPasswordRequest(BaseModel):
-    username: str = Field(..., min_length=3, max_length=32)
+class EmailCodeRequest(BaseModel):
     otp: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class NewPasswordRequest(EmailCodeRequest):
     new_password: str = Field(..., min_length=8, max_length=128)
 
 
-class VerifyOtpRequest(BaseModel):
+class ResetPasswordRequest(NewPasswordRequest):
     username: str = Field(..., min_length=3, max_length=32)
-    otp: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class VerifyOtpRequest(EmailCodeRequest):
+    username: str = Field(..., min_length=3, max_length=32)
 
 
 def password_policy_error(password: str) -> str | None:
@@ -617,9 +626,13 @@ def forgot_password(request: ForgotPasswordRequest):
     # the OTP step, so the browser never asks for a code that cannot arrive.
     if not user:
         raise HTTPException(status_code=404, detail="No account exists for this username.")
-    if not user["email"]:
+    return request_password_code(user["username"], user["id"], user["email"])
+
+
+def request_password_code(username: str, user_id: str, email: str | None):
+    if not email:
         raise HTTPException(status_code=400, detail="This account has no recovery email configured.")
-    if not consume_rate_limit(f"password-reset-request:{user['id']}", 5, 3600):
+    if not consume_rate_limit(f"password-reset-request:{user_id}", 5, 3600):
         raise HTTPException(
             status_code=429,
             detail="Too many password reset requests. Please try again later.",
@@ -628,31 +641,35 @@ def forgot_password(request: ForgotPasswordRequest):
 
     otp = f"{secrets.randbelow(1_000_000):06d}"
     expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
-    if not save_otp(request.username, otp, expires_at, user_id=user["id"]):
+    if not save_otp(username, otp, expires_at, user_id=user_id):
         raise HTTPException(409, "Username changed. Please try again with your current username.")
 
     try:
-        send_otp_email(user["email"], otp)
+        send_otp_email(email, otp)
     except Exception as e:
-        delete_otp(request.username, candidate_otp=otp, user_id=user["id"])
+        delete_otp(username, candidate_otp=otp, user_id=user_id)
         print(f"[FORGOT PASSWORD] Failed to send email: {type(e).__name__}")
         raise HTTPException(status_code=503, detail="Could not send OTP email. Check the configured recovery mailbox and try again.")
 
     return {"message": "OTP sent to the registered recovery email."}
 
 
-def _validate_otp(username: str, otp: str):
+def recovery_owner(username: str) -> str:
     user = get_user_by_username(username)
     if not user:
         raise HTTPException(400, "No OTP request found. Please request a new one.")
-    if not consume_rate_limit(f"password-reset-attempt:{user['id']}", 10, 3600):
+    return user["id"]
+
+
+def _validate_otp(username: str, user_id: str, otp: str):
+    if not consume_rate_limit(f"password-reset-attempt:{user_id}", 10, 3600):
         raise HTTPException(
             status_code=429,
             detail="Too many OTP attempts. Please request a new code later.",
             headers={"Retry-After": "3600"},
         )
     record = get_otp(username)
-    if record is None or record["user_id"] not in (None, user["id"]):
+    if record is None or record["user_id"] not in (None, user_id):
         raise HTTPException(status_code=400, detail="No OTP request found. Please request a new one.")
     expires_at = datetime.fromisoformat(record["expires_at"])
     if expires_at.tzinfo is None:
@@ -662,26 +679,49 @@ def _validate_otp(username: str, otp: str):
         raise HTTPException(status_code=400, detail="OTP has expired. Please request a new one.")
     if not verify_otp(record["otp"], otp):
         raise HTTPException(status_code=400, detail="Incorrect OTP.")
-    return user["id"]
 
 
 @app.post("/verify-reset-otp")
 def verify_reset_otp(request: VerifyOtpRequest):
-    _validate_otp(request.username, request.otp)
+    _validate_otp(request.username, recovery_owner(request.username), request.otp)
     return {"message": "OTP verified. You may now choose a new password."}
 
 
 @app.post("/reset-password")
 def reset_password(request: ResetPasswordRequest):
-    user_id = _validate_otp(request.username, request.otp)
+    change_password_with_otp(request.username, recovery_owner(request.username), request)
+    return {"message": "Password reset successful. You can now sign in."}
+
+
+def change_password_with_otp(username: str, user_id: str, request: NewPasswordRequest):
+    _validate_otp(username, user_id, request.otp)
     password_error = password_policy_error(request.new_password)
     if password_error:
         raise HTTPException(status_code=400, detail=password_error)
 
     new_hash = hash_password(request.new_password)
-    if not consume_otp(request.username, request.otp, password_update=(user_id, new_hash)):
+    if not consume_otp(username, request.otp, password_update=(user_id, new_hash)):
         raise HTTPException(status_code=400, detail="OTP has already been used. Please request a new one.")
-    return {"message": "Password reset successful. You can now sign in."}
+
+
+@app.post("/account/password/code")
+def send_account_password_code(user: dict = Depends(get_current_user)):
+    profile = require_account(user)
+    return request_password_code(profile["username"], user["user_id"], profile["email"])
+
+
+@app.post("/account/password/verify")
+def verify_account_password_code(request: EmailCodeRequest, user: dict = Depends(get_current_user)):
+    profile = require_account(user)
+    _validate_otp(profile["username"], user["user_id"], request.otp)
+    return {"message": "Code verified. Choose your new password."}
+
+
+@app.post("/account/password")
+def change_account_password(request: NewPasswordRequest, user: dict = Depends(get_current_user)):
+    profile = require_account(user)
+    change_password_with_otp(profile["username"], user["user_id"], request)
+    return {"message": "Password updated."}
 
 
 # ---------- HEALTH CHECK ----------

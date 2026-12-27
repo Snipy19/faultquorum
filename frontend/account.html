@@ -15,6 +15,7 @@
     <main>
         <nav aria-label="Account navigation">
             <a href="#profile">Account</a>
+            <a href="#security">Security</a>
             <a href="#feedback">Feedback</a>
             <a href="#pricing">Pricing</a>
         </nav>
@@ -34,7 +35,39 @@
                     <button type="submit">Save username</button>
                     <p class="notice" id="username-status" role="status"></p>
                 </form>
-                <a href="forgot-password.html">Reset password</a>
+            </div>
+        </section>
+        <section id="security">
+            <h2>Security</h2>
+            <p id="security-guest"><a href="login.html">Sign in</a> to change your password.</p>
+            <div id="security-settings" hidden>
+                <h3>Change password</h3>
+                <p id="password-help">Request a code at your account email. Codes expire in 10 minutes. Check Spam or Junk if the email is missing.</p>
+                <form id="password-code-form">
+                    <button id="password-code-button" type="submit">Send verification code</button>
+                </form>
+                <form id="password-verify-form" hidden>
+                    <label for="password-otp">Verification code</label>
+                    <input id="password-otp" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+                    <button type="submit">Verify code</button>
+                </form>
+                <form id="password-change-form" hidden>
+                    <label for="new-password">New password</label>
+                    <input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="password-checks" required>
+                    <meter id="password-meter" min="0" max="5" low="3" high="4" optimum="5" value="0" aria-label="Password requirements met"></meter>
+                    <ul class="password-checks" id="password-checks">
+                        <li>8 to 128 characters</li>
+                        <li>One uppercase letter</li>
+                        <li>One lowercase letter</li>
+                        <li>One number</li>
+                        <li>One symbol</li>
+                    </ul>
+                    <label for="confirm-password">Confirm new password</label>
+                    <input id="confirm-password" type="password" autocomplete="new-password" maxlength="128" required>
+                    <label class="checkbox"><input id="show-passwords" type="checkbox"> Show passwords</label>
+                    <button type="submit">Update password</button>
+                </form>
+                <p class="notice" id="password-status" role="status"></p>
             </div>
         </section>
         <section id="feedback">
@@ -56,7 +89,7 @@
         </section>
         <section id="pricing">
             <h2>Pricing</h2>
-            <p class="plan">Free access</p>
+            <p class="plan">Current access · Free</p>
             <p>FaultQuorum currently has no paid plans.</p>
             <p id="analysis-limit" role="status">Loading analysis limit…</p>
         </section>
