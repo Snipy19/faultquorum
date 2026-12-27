@@ -286,10 +286,18 @@
                 client_id: config.client_id,
                 callback: handleGoogleLogin
             });
-            google.accounts.id.renderButton(
-                document.getElementById("googleSignInDiv"),
-                { theme: "outline", size: "large", width: Math.min(320, document.getElementById("credentialsFields").clientWidth) }
-            );
+            const container = document.getElementById("googleSignInDiv");
+            const fields = document.getElementById("credentialsFields");
+            let lastWidth = 0;
+            function sizeGoogleButton() {
+                const width = Math.min(320, fields.clientWidth);
+                if (!width || width === lastWidth) return;
+                lastWidth = width;
+                container.replaceChildren();
+                google.accounts.id.renderButton(container, { theme: "outline", size: "large", width });
+            }
+            sizeGoogleButton();
+            if (window.ResizeObserver) new ResizeObserver(sizeGoogleButton).observe(fields);
         } catch (err) {
             errorMsg.textContent = "Google sign-in is temporarily unavailable.";
             errorMsg.style.display = "block";

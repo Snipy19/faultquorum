@@ -195,12 +195,13 @@
         <img src="/ui/brand/faultquorum-mark.png" width="36" height="36" alt="">
         <span class="brand-name">FaultQuorum</span>
         <span class="brand-sub">Multi-Agent Diagnostic Engine</span>
+        <a class="history-link" href="#history">History ↓</a>
     </div>
     <div class="topbar-right">
         <span class="status-pill">&#9679; Service Online</span>
         <div class="user-chip">
             <details class="account-menu">
-                <summary class="logout-btn" id="accountMenuLabel">Account</summary>
+                <summary class="logout-btn"><span id="accountMenuLabel">Account</span><span class="compact-label">Account</span></summary>
                 <nav aria-label="Account menu">
                     <a href="account.html#profile">Account settings</a>
                     <a href="account.html#feedback">Send feedback</a>
@@ -215,7 +216,7 @@
 
 <div class="layout">
 
-    <div class="sidebar">
+    <div class="sidebar" id="history" tabindex="-1">
         <div class="sidebar-title">
             <span>Past Incidents</span>
             <button class="refresh-btn" onclick="loadIncidentList()">Refresh</button>
@@ -255,9 +256,9 @@
                 <div class="progress-title">Live pipeline activity</div>
                 <ul class="progress-list" id="progressList"></ul>
             </div>
-            <div class="error-msg" id="errorMsg"></div>
             <a id="analysisPlanLink" class="logout-btn" href="account.html#pricing" hidden>View plans</a>
         </div>
+        <div class="error-msg" id="errorMsg" role="alert"></div>
 
         <div class="result" id="resultBox">
 
@@ -461,7 +462,9 @@
                 div.onclick = () => {
                     loadIncidentDetail(inc.id);
                     if (matchMedia("(max-width: 800px)").matches) {
-                        document.getElementById("pageTitle").focus();
+                        const heading = document.getElementById("pageTitle");
+                        heading.focus({preventScroll: true});
+                        heading.scrollIntoView({block: "start"});
                     }
                 };
                 listEl.appendChild(div);
@@ -474,6 +477,8 @@
     async function loadIncidentDetail(id) {
         activeIncidentId = id;
         document.getElementById("pageTitle").textContent = "Past Incident";
+        document.getElementById("errorMsg").style.display = "none";
+        document.getElementById("resultBox").style.display = "none";
         document.getElementById("inputPanel").style.display = "none";
         document.getElementById("newBtnTop").style.display = "inline-block";
 
@@ -484,6 +489,8 @@
             renderResult(data);
             loadIncidentList();
         } catch (err) {
+            document.getElementById("inputPanel").style.display = "block";
+            document.getElementById("pageTitle").textContent = "New Incident Analysis";
             document.getElementById("errorMsg").textContent = "Could not load this incident.";
             document.getElementById("errorMsg").style.display = "block";
         }
@@ -504,7 +511,7 @@
         document.getElementById("downloadMsg").style.display = "none";
         document.getElementById("deleteIncidentBtn").style.display = "none";
         loadIncidentList();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
 
     // ---------- ANALYZE ----------
