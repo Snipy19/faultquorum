@@ -12,6 +12,7 @@ not fabricated.
 import io
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
@@ -21,10 +22,11 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Flowable
+    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Flowable, Image
 )
 
 REPORT_TIMEZONE = ZoneInfo("Asia/Kolkata")
+BRAND_MARK = Path(__file__).resolve().parents[1] / "frontend" / "brand" / "faultquorum-mark.png"
 
 # ---------- THEME ----------
 
@@ -624,17 +626,24 @@ def build_pdf(incident: dict) -> bytes:
     story = []
 
     # ---- Banner ----
-    banner = Table([[[
-        Paragraph("INCIDENT POST-MORTEM REPORT", kicker),
-        Paragraph("Root-Cause Analysis &amp; Remediation Plan", b_title),
-        Paragraph(f"Incident {_p(incident['id'])} &nbsp;|&nbsp; Analysed {_p(_when(incident.get('created_at')))}", b_meta),
-    ]]], colWidths=[17 * cm])
+    banner = Table([
+        [Paragraph("INCIDENT POST-MORTEM REPORT", kicker), Image(str(BRAND_MARK), width=25, height=25)],
+        [[
+            Paragraph("Root-Cause Analysis &amp; Remediation Plan", b_title),
+            Paragraph(f"Incident {_p(incident['id'])} &nbsp;|&nbsp; Analysed {_p(_when(incident.get('created_at')))}", b_meta),
+        ], ""],
+    ], colWidths=[15.4 * cm, 1.6 * cm])
     banner.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), NAVY),
+        ("SPAN", (0, 1), (1, 1)),
+        ("VALIGN", (0, 0), (-1, 0), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 18),
         ("RIGHTPADDING", (0, 0), (-1, -1), 18),
-        ("TOPPADDING", (0, 0), (-1, -1), 18),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 16),
+        ("LEFTPADDING", (1, 0), (1, 0), 0),
+        ("TOPPADDING", (0, 0), (-1, 0), 12),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 0),
+        ("TOPPADDING", (0, 1), (-1, 1), 0),
+        ("BOTTOMPADDING", (0, 1), (-1, 1), 16),
     ]))
     story.append(banner)
 

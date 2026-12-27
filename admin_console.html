@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin | FaultQuorum</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/ui/brand/favicon.png">
     <style>
         :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
         body { background: #0d1422; color: #e5edf8; margin: 0; }
@@ -11,6 +12,7 @@
         header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
         a { color: #93c5fd; }
         h1, h2 { margin: .5rem 0; }
+        header h1 { display: flex; align-items: center; gap: .65rem; }
         section { margin: 1rem 0; padding: 1rem; background: #121d30; border: 1px solid #29374e; border-radius: .75rem; }
         dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 1rem 0 0; }
         dt, #status { color: #aabbd2; }
@@ -26,7 +28,7 @@
 <body>
 <main>
     <header>
-        <h1>FaultQuorum Admin</h1>
+        <h1><img src="/ui/brand/faultquorum-mark.png" width="42" height="42" alt="">FaultQuorum Admin</h1>
         <a href="/ui/index.html">Back to dashboard</a>
     </header>
     <p id="status" role="status">Loading service status…</p>
