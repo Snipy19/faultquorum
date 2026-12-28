@@ -87,8 +87,8 @@
     <p class="subtitle" id="formSubtitle">Access your incident history and run new analyses.</p>
 
     <div class="error-msg" id="errorMsg" role="alert"></div>
-    <p id="createAccountHint" hidden>New to FaultQuorum?
-        <button class="auth-text-button" type="button" onclick="openSignupFromError()">Create an account</button>
+    <p id="createAccountHint" hidden>Haven't registered yet?
+        <button class="auth-text-button" type="button" onclick="openSignupFromError()">Create a new account</button> to get started.
     </p>
 
     <div id="credentialsFields">
@@ -111,8 +111,8 @@
     </div>
 
     <div class="toggle-row">
-        <span id="toggleText">Don't have an account?</span>
-        <button id="toggleLink" type="button" onclick="toggleMode()">Create one</button>
+        <span id="toggleText">First time here?</span>
+        <button id="toggleLink" type="button" onclick="toggleMode()">Create a new account</button>
     </div>
     <div class="toggle-row"><a href="/ui/account.html#pricing">Pricing</a></div>
     </div>
@@ -142,8 +142,8 @@
         mode = mode === "login" ? "signup" : "login";
         document.getElementById("formTitle").textContent = mode === "login" ? "Sign In" : "Create Account";
         document.getElementById("submitBtn").textContent = mode === "login" ? "Sign In" : "Sign Up";
-        document.getElementById("toggleText").textContent = mode === "login" ? "Don't have an account?" : "Already have an account?";
-        document.getElementById("toggleLink").textContent = mode === "login" ? "Create one" : "Sign in";
+        document.getElementById("toggleText").textContent = mode === "login" ? "First time here?" : "Already have an account?";
+        document.getElementById("toggleLink").textContent = mode === "login" ? "Create a new account" : "Sign in";
         document.getElementById("errorMsg").style.display = "none";
         document.getElementById("createAccountHint").hidden = true;
 
