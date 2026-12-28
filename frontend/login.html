@@ -54,11 +54,6 @@
     #googleSignInDiv { display: flex; justify-content: center; margin-bottom: 4px; }
     .forgot-row { text-align: center; margin-top: 8px; font-size: 13px; }
     .forgot-row a { color: #60a5fa; text-decoration: none; cursor: pointer; }
-    #createAccountHint { margin: 0 0 14px; font-size: 14px; color: #b7c8df; }
-    #createAccountHint .auth-text-button {
-        width: auto; padding: 0; margin: 0; color: #83e8ff;
-        background: transparent; box-shadow: none; text-decoration: underline;
-    }
 </style>
 <link rel="stylesheet" href="/ui/brand/theme.css">
 <script defer src="/ui/brand/trace.js"></script>
@@ -87,9 +82,6 @@
     <p class="subtitle" id="formSubtitle">Access your incident history and run new analyses.</p>
 
     <div class="error-msg" id="errorMsg" role="alert"></div>
-    <p id="createAccountHint" hidden>Haven't registered yet?
-        <button class="auth-text-button" type="button" onclick="openSignupFromError()">Create a new account</button> to get started.
-    </p>
 
     <div id="credentialsFields">
     <div id="googleSignInDiv"></div>
@@ -111,8 +103,8 @@
     </div>
 
     <div class="toggle-row">
-        <span id="toggleText">First time here?</span>
-        <button id="toggleLink" type="button" onclick="toggleMode()">Create a new account</button>
+        <span id="toggleText">Don't have an account?</span>
+        <button id="toggleLink" type="button" onclick="toggleMode()">Create one</button>
     </div>
     <div class="toggle-row"><a href="/ui/account.html#pricing">Pricing</a></div>
     </div>
@@ -142,20 +134,13 @@
         mode = mode === "login" ? "signup" : "login";
         document.getElementById("formTitle").textContent = mode === "login" ? "Sign In" : "Create Account";
         document.getElementById("submitBtn").textContent = mode === "login" ? "Sign In" : "Sign Up";
-        document.getElementById("toggleText").textContent = mode === "login" ? "First time here?" : "Already have an account?";
-        document.getElementById("toggleLink").textContent = mode === "login" ? "Create a new account" : "Sign in";
+        document.getElementById("toggleText").textContent = mode === "login" ? "Don't have an account?" : "Already have an account?";
+        document.getElementById("toggleLink").textContent = mode === "login" ? "Create one" : "Sign in";
         document.getElementById("errorMsg").style.display = "none";
-        document.getElementById("createAccountHint").hidden = true;
 
         document.getElementById("emailLabel").style.display = mode === "signup" ? "block" : "none";
         document.getElementById("email").style.display = mode === "signup" ? "block" : "none";
         document.getElementById("forgotRow").style.display = mode === "signup" ? "none" : "block";
-    }
-
-    function openSignupFromError() {
-        document.getElementById("password").value = "";
-        toggleMode();
-        document.getElementById("username").focus();
     }
 
     async function submitForm() {
@@ -163,10 +148,8 @@
         const password = document.getElementById("password").value;
         const errorMsg = document.getElementById("errorMsg");
         const btn = document.getElementById("submitBtn");
-        const createAccountHint = document.getElementById("createAccountHint");
 
         errorMsg.style.display = "none";
-        createAccountHint.hidden = true;
 
         if (!username || !password) {
             errorMsg.textContent = "Please fill in both fields.";
@@ -200,9 +183,9 @@
 
             if (!response.ok) {
                 if (mode === "login" && [401, 422].includes(response.status)) {
-                    createAccountHint.hidden = false;
                     const fallback = "Could not sign in. Check your username and password.";
-                    throw new Error(response.status === 422 ? formatAuthError(data.detail, fallback) : fallback);
+                    const message = response.status === 422 ? formatAuthError(data.detail, fallback) : fallback;
+                    throw new Error(`${message} If you haven't registered yet, create an account first.`);
                 }
                 throw new Error(formatAuthError(data.detail, "Check your form details and try again."));
             }
@@ -275,7 +258,6 @@
     function handleGoogleLogin(response) {
         const errorMsg = document.getElementById("errorMsg");
         errorMsg.style.display = "none";
-        document.getElementById("createAccountHint").hidden = true;
 
         fetch(`${API_BASE}/auth/google`, {
             method: "POST",

@@ -370,7 +370,7 @@ body :is(#analyzeBtn,.auth-box button[type=submit],#submitBtn,.settings form but
         #googleSignInDiv:not(:empty):hover {
             box-shadow: 0 0 0 1px #90d8ff, 0 3px 0 #244369, 0 7px 18px #127eff35;
         }
-        body :is(button:not(.fq-control,.show-password),.logout-btn,.settings nav a,.admin header a):not(:disabled):hover {
+        body :is(button:not(.fq-control,.show-password,#toggleLink),.logout-btn,.settings nav a,.admin header a):not(:disabled):hover {
             transform: perspective(650px) translateY(-2px) rotateX(4deg);
             filter: brightness(1.1);
             box-shadow: inset 0 1px #bbebff55, 0 3px 0 #112e5c, 0 9px 24px #127eff40;
