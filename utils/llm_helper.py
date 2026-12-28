@@ -81,6 +81,17 @@ def invoke_with_retry(
                     raise
 
                 wait_time = base_delay * (2 ** attempt)
+                if isinstance(e, APIStatusError) and e.status_code == 429:
+                    retry_after = e.response.headers.get("retry-after")
+                    if retry_after is not None:
+                        try:
+                            cooldown = float(retry_after)
+                        except ValueError:
+                            cooldown = 0
+                        # Avoid holding the staging worker through a long quota reset.
+                        if cooldown > 30:
+                            raise
+                        wait_time = max(wait_time, cooldown)
                 _logger.warning(
                     "llm_call_retry attempt=%s duration_ms=%.1f error=%s "
                     "backoff_seconds=%.1f max_retries=%s",

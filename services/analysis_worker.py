@@ -180,9 +180,14 @@ class AnalysisWorker:
             append_analysis_job_event(job["id"], {
                 "type": "error",
                 "stage": "error",
-                "message": "Analysis failed. Check the service logs for details.",
+                "message": (
+                    "The analysis provider is rate-limited."
+                    if getattr(exc, "status_code", None) == 429
+                    else "Analysis could not finish."
+                ),
             })
-            fail_analysis_job(job["id"], type(exc).__name__, metrics=metrics)
+            error_type = "RateLimitError" if getattr(exc, "status_code", None) == 429 else type(exc).__name__
+            fail_analysis_job(job["id"], error_type, metrics=metrics)
             print(
                 f"[JOBS] Analysis job {job['id']} failed: "
                 f"{type(exc).__name__}"

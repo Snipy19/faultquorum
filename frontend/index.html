@@ -229,6 +229,12 @@
 
         <div class="input-panel" id="inputPanel">
             <label class="input-label" for="logInput">Log Input</label>
+            <div class="log-upload">
+                <label for="logFile">Upload a text log</label>
+                <input id="logFile" type="file" accept=".log,.txt,.out,.err,.json,.jsonl,.ndjson,.csv,text/plain,application/json" aria-describedby="logFileHint">
+                <small id="logFileHint">Up to 250,000 characters. Review the loaded text before running analysis.</small>
+                <span id="logFileStatus" role="status"></span>
+            </div>
             <textarea id="logInput" placeholder="e.g. CRITICAL: checkout-service reporting database timeout (30s), memory at 96%, disk I/O latency at 800ms..."></textarea>
             <div class="security-warning" id="securityWarning" role="alert">
                 Sensitive data detected. Remove passwords, API keys, tokens, or personal email addresses before submitting this log.
@@ -245,7 +251,7 @@
                 </label>
             </div>
             <div class="action-row">
-                <button id="analyzeBtn" onclick="analyzeLog()">Run Analysis</button>
+                <button id="analyzeBtn" onclick="analyzeLog()"><span class="analysis-spinner" aria-hidden="true"></span><span id="analyzeLabel">Run Analysis</span></button>
                 <button class="btn-secondary" id="cancelAnalysisBtn" onclick="cancelAnalysis()" style="display:none;">Cancel Analysis</button>
                 <button class="btn-secondary" id="newBtnTop" onclick="resetToNew()" style="display:none;">New Analysis</button>
                 <span class="loading" id="loadingMsg" role="status"></span>
@@ -372,6 +378,49 @@
         const logText = document.getElementById("logInput").value;
         document.getElementById("securityWarning").style.display =
             containsSensitiveData(logText) ? "block" : "none";
+    }
+
+    const MAX_LOG_CHARACTERS = 250000;
+    const MAX_LOG_FILE_BYTES = MAX_LOG_CHARACTERS * 4 + 3;
+    const largeLogMessage = "Logs can contain up to 250,000 characters. Submit the relevant time window or split the log into smaller files.";
+
+    function loggingInputError(text) {
+        if (!text.trim() || text.includes("\u0000")) return "Provide a non-empty text log. Binary files are not supported.";
+        if (text.length > MAX_LOG_CHARACTERS && Array.from(text).length > MAX_LOG_CHARACTERS) return largeLogMessage;
+        return "";
+    }
+
+    async function loadLogFile(event) {
+        const input = event.currentTarget;
+        const file = input.files[0];
+        const status = document.getElementById("logFileStatus");
+        if (!file) return;
+        status.textContent = "Reading log…";
+        try {
+            if (file.size > MAX_LOG_FILE_BYTES) throw new Error(largeLogMessage);
+            if (/\.(?:zip|gz|pdf|docx?|exe)$/i.test(file.name)) {
+                throw new Error("Choose a plain text log. Extract compressed logs before uploading.");
+            }
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            if (input.files[0] !== file) return;
+            const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+                : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+            let text;
+            try {
+                text = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+            } catch {
+                throw new Error("This file could not be read as text. Save it as UTF-8 and try again.");
+            }
+            const invalid = loggingInputError(text);
+            if (invalid) throw new Error(invalid);
+            document.getElementById("logInput").value = text;
+            updateSecurityWarning();
+            status.textContent = `${file.name} loaded. Review the text, then run analysis.`;
+        } catch (error) {
+            if (input.files[0] === file) status.textContent = error.message;
+        } finally {
+            if (input.files[0] === file) input.value = "";
+        }
     }
 
     function logout() {
@@ -505,6 +554,8 @@
         document.getElementById("newBtnTop").style.display = "none";
         document.getElementById("resultBox").style.display = "none";
         document.getElementById("logInput").value = "";
+        document.getElementById("logFile").value = "";
+        document.getElementById("logFileStatus").textContent = "";
         document.getElementById("errorMsg").style.display = "none";
         document.getElementById("analysisPlanLink").hidden = true;
         document.getElementById("downloadMsg").style.display = "none";
@@ -542,6 +593,7 @@
     async function analyzeLog() {
         const logText = document.getElementById("logInput").value.trim();
         const btn = document.getElementById("analyzeBtn");
+        const label = document.getElementById("analyzeLabel");
         const loading = document.getElementById("loadingMsg");
         const errorMsg = document.getElementById("errorMsg");
         const planLink = document.getElementById("analysisPlanLink");
@@ -554,8 +606,9 @@
         planLink.hidden = true;
         resultBox.style.display = "none";
 
-        if (!logText) {
-            errorMsg.textContent = "Please enter a log entry before running analysis.";
+        const invalid = loggingInputError(logText);
+        if (invalid) {
+            errorMsg.textContent = invalid;
             errorMsg.style.display = "block";
             return;
         }
@@ -567,15 +620,21 @@
             return;
         }
 
+        const agentMode = document.getElementById("agentMode").value;
+        const targetAgentCount = Number(document.getElementById("targetAgentCount").value);
+        if (agentMode === "load_test" && (!Number.isInteger(targetAgentCount) || targetAgentCount < 1 || targetAgentCount > 100)) {
+            errorMsg.textContent = "Enter a target agent count from 1 to 100.";
+            errorMsg.style.display = "block";
+            return;
+        }
         btn.disabled = true;
         btn.setAttribute("aria-busy", "true");
+        label.textContent = "Analyzing…";
         loading.textContent = "Investigating your log…";
         loading.style.display = "inline";
         progressPanel.style.display = "block";
         progressList.innerHTML = "";
 
-        const agentMode = document.getElementById("agentMode").value;
-        const targetAgentCount = Number(document.getElementById("targetAgentCount").value);
         const payload = {
             raw_log: logText,
             agent_mode: agentMode,
@@ -596,7 +655,14 @@
             if (!response.ok) {
                 const failure = await response.json().catch(() => ({}));
                 if (response.status === 429) planLink.hidden = false;
-                throw new Error(typeof failure.detail === "string" ? failure.detail : `Server returned ${response.status}`);
+                if (typeof failure.detail === "string") throw new Error(failure.detail);
+                if (response.status === 422) {
+                    const tooLong = Array.isArray(failure.detail) && failure.detail.some(
+                        issue => issue.loc?.at(-1) === "raw_log" && issue.type === "string_too_long"
+                    );
+                    throw new Error(tooLong ? largeLogMessage : "Check the log text and investigation settings, then try again.");
+                }
+                throw new Error(`Analysis request failed (HTTP ${response.status}). Try again.`);
             }
             const queued = await response.json();
             activeJobId = queued.job_id;
@@ -626,7 +692,7 @@
 
                 if (job.status === "failed") {
                     pendingSubmission = null;
-                    throw new Error("The analysis worker failed. Check the service logs for details.");
+                    throw new Error(job.error || "Analysis could not finish. Try again.");
                 }
                 if (job.status === "cancelled") {
                     pendingSubmission = null;
@@ -671,6 +737,7 @@
             activeJobId = null;
             cancelButton.style.display = "none";
             btn.removeAttribute("aria-busy");
+            label.textContent = "Run Analysis";
             btn.disabled = false;
             if (loading.textContent !== "Analysis cancelled. No incident was saved.") loading.style.display = "none";
         }
@@ -793,6 +860,7 @@
     }
 
     document.getElementById("logInput").addEventListener("input", updateSecurityWarning);
+    document.getElementById("logFile").addEventListener("change", loadLogFile);
     loadIncidentList();
     authFetch(`${API_BASE}/auth/session`)
         .then(response => response.ok ? response.json() : null)

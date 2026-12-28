@@ -48,6 +48,16 @@ def test_operational_timeout_log_is_not_rejected_as_report_text():
     ) is None
 
 
+def test_hadoop_stack_trace_with_remediation_wording_is_a_log():
+    log = (
+        "2026-12-27 14:02:15,012 ERROR org.apache.hadoop.hdfs.server.namenode.NameNode: Startup failed\n"
+        "java.io.IOException: NameNode metadata unavailable\n"
+        "    at org.apache.hadoop.hdfs.server.namenode.NameNode.main(NameNode.java:112)\n"
+        "Recommended remediation: check the configured storage path."
+    )
+    assert generated_report_input_reason(log) is None
+
+
 def test_invalid_investigator_json_is_safe_low_confidence():
     finding = parse_investigator_output("not json", "Database", "database timeout")
 

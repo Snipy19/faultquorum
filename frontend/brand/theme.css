@@ -310,6 +310,17 @@ body :is(button, input, select, .eyebrow, .input-label, .sidebar-title, .auth-bo
 #resultBox { scroll-margin-top: 20px }
 #exportStatus:not(:empty) { margin-top: 14px; font-size: 14px; color: var(--ice) }
 #loadingMsg { color: #b7deff; font-size: 14px }
+.log-upload { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px }
+.log-upload label { font-size: 14px; font-weight: 700 }
+.log-upload input[type=file] { width: auto; max-width: 100%; font-size: 14px }
+.log-upload small, #logFileStatus { flex-basis: 100%; color: var(--dim); overflow-wrap: anywhere }
+#logFileStatus:empty { display: none }
+.analysis-spinner { display: none }
+#analyzeBtn[aria-busy=true] .analysis-spinner {
+    display: inline-block; vertical-align: -.15em; width: 1em; height: 1em; margin-right: 8px;
+    border: 2px solid #ffffff50; border-top-color: white; border-radius: 50%;
+}
+#analyzeBtn[aria-busy=true]::before { content: none }
 body button[aria-busy=true] { opacity: 1; cursor: progress }
 button[aria-busy=true]::before {
     content: "";
@@ -337,6 +348,7 @@ body :is(#analyzeBtn,.auth-box button[type=submit],#submitBtn,.settings form but
     ::view-transition-new(root) { animation: fq-arrive .34s ease-out both }
     .topbar, .banner, .showcase, .sidebar { animation: fq-arrive .4s ease-out both }
     button[aria-busy=true]::before { animation: fq-turn .85s linear infinite }
+    #analyzeBtn[aria-busy=true] .analysis-spinner { animation: fq-turn .75s linear infinite }
     .input-panel:has([aria-busy=true]) .progress-title::before {
         content: "";
         display: inline-block;

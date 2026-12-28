@@ -21,3 +21,19 @@ def test_provider_retry_policy_distinguishes_permanent_and_transient_errors(monk
 
     assert llm.invoke.call_count == attempts
     assert [call.args[0] for call in delay.call_args_list] == [1.0, 2.0][:attempts - 1]
+
+
+@pytest.mark.parametrize(("seconds", "attempts"), [(8, 3), (120, 1)])
+def test_rate_limit_honors_short_provider_cooldowns(monkeypatch, seconds, attempts):
+    request = httpx.Request("POST", "https://provider.example.com/completions")
+    response = httpx.Response(429, request=request, headers={"Retry-After": str(seconds)})
+    llm = Mock()
+    llm.invoke.side_effect = APIStatusError("Limited", response=response, body=None)
+    delay = Mock()
+    monkeypatch.setattr(llm_helper.time, "sleep", delay)
+
+    with pytest.raises(APIStatusError):
+        llm_helper.invoke_with_retry(llm, "Test analysis")
+
+    assert llm.invoke.call_count == attempts
+    assert [call.args[0] for call in delay.call_args_list] == [seconds] * (attempts - 1)

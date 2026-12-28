@@ -38,6 +38,10 @@ _GENERATED_REPORT_MARKERS = (
     re.compile(r"(?im)^\s*(?:#\s*)?investigation\s+findings\s*$"),
     re.compile(r"(?im)^\s*(?:#\s*)?root\s+cause\s+(?:assessment|analysis)\s*$"),
 )
+_LOG_EVENT = re.compile(
+    r"(?im)^\s*(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[^\n]*\b(?:INFO|WARN|ERROR|FATAL|DEBUG|TRACE)\b"
+    r"|(?:Caused by:\s+)?[\w.$]+(?:Exception|Error):|at\s+[\w.$]+\([^\n]+\.java:\d+\))"
+)
 _SERVICE_HOST = re.compile(r"\b[a-z0-9][a-z0-9.-]*\.(?:internal|local|svc|cluster\.local)\b", re.IGNORECASE)
 
 
@@ -68,14 +72,14 @@ def generated_report_input_reason(raw_log: str) -> str | None:
     any LLM or investigator work begins.
     """
     text = str(raw_log or "")
-    for marker in _GENERATED_REPORT_MARKERS:
-        if marker.search(text):
-            return (
-                "The submitted text appears to be generated analysis/report content "
-                "rather than a raw operational log. Submit timestamps, service names, "
-                "errors, metrics, or stack traces."
-            )
-    return None
+    matches = sum(bool(marker.search(text)) for marker in _GENERATED_REPORT_MARKERS)
+    if not matches or (matches == 1 and _LOG_EVENT.search(text)):
+        return None
+    return (
+        "The submitted text appears to be generated analysis/report content "
+        "rather than a raw operational log. Submit timestamps, service names, "
+        "errors, metrics, or stack traces."
+    )
 
 
 def parse_json_object(raw_output: str) -> dict[str, Any]:

@@ -871,6 +871,12 @@ def analysis_job_status(job_id: str, current_user: dict = Depends(get_current_us
     job = get_analysis_job(job_id, current_user["user_id"])
     if job is None:
         raise HTTPException(status_code=404, detail="Analysis job not found")
+    error = None
+    if job["status"] == "failed":
+        if job["error"] == "RateLimitError":
+            error = "The analysis provider is temporarily rate-limited. Wait a moment, then run the analysis again."
+        else:
+            error = "Analysis could not finish. Your log is still in the editor. Try again."
     return {
         "job_id": job["id"],
         "status": job["status"],
@@ -881,10 +887,7 @@ def analysis_job_status(job_id: str, current_user: dict = Depends(get_current_us
         "result": job["result"],
         "metrics": job["metrics"],
         "cancel_requested": bool(job["cancel_requested"]),
-        "error": (
-            "Analysis failed. Check the service logs or contact an operator."
-            if job["status"] == "failed" else None
-        ),
+        "error": error,
     }
 
 
@@ -913,6 +916,8 @@ def build_initial_state(request: LogRequest, telemetry_id: str | None = None) ->
             detail="target_agent_count is required when agent_mode is load_test",
         )
 
+    if not request.raw_log.strip() or "\x00" in request.raw_log:
+        raise HTTPException(status_code=422, detail="Provide a non-empty text log. Binary files are not supported.")
     report_reason = generated_report_input_reason(request.raw_log)
     if report_reason:
         raise HTTPException(status_code=422, detail=report_reason)
