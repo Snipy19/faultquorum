@@ -1,8 +1,8 @@
 # FaultQuorum
 
-**An evidence-grounded incident investigation workspace for developers and on-call engineers.**
+**From service logs to an incident report an engineer can verify.**
 
-When a service starts timing out, the first error in the logs rarely tells the whole story. FaultQuorum takes a log excerpt, investigates plausible causes in parallel, and produces a report that shows what the logs support, what still needs validation, and what an engineer can check next.
+FaultQuorum is an incident investigation workspace for developers and on-call engineers. It queues submitted log excerpts for asynchronous analysis, uses LangGraph to evaluate plausible causes in parallel, and stores a report with supporting evidence, missing validation, and remediation checks.
 
 [Open FaultQuorum on Vercel](https://faultquorum-app.vercel.app/) · [Open AWS staging](https://faultquorum.tail8e3087.ts.net/) · [View CI runs](https://github.com/Snipy19/faultquorum/actions/workflows/ci.yml)
 
@@ -13,6 +13,7 @@ When a service starts timing out, the first error in the logs rarely tells the w
 - [What FaultQuorum solves](#what-faultquorum-solves)
 - [Walk through an investigation](#walk-through-an-investigation)
 - [Architecture](#architecture)
+- [Job lifecycle and failure handling](#job-lifecycle-and-failure-handling)
 - [How the investigation works](#how-the-investigation-works)
 - [Technology and design decisions](#technology-and-design-decisions)
 - [Security and reliability](#security-and-reliability)
@@ -58,51 +59,37 @@ Pool saturation is a useful lead in this example. The excerpt gives no direct ev
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    User["Browser"] --> V["Vercel public entry"]
-    User --> H["AWS staging HTTPS"]
-    V --> H
-    H --> API
+### Staging topology
 
-    subgraph EC2["AWS EC2 · Docker Compose"]
-        API["FastAPI · UI, auth, jobs, reports"]
-        W["Analysis worker"]
-        G["LangGraph workflow"]
-        W --> G
-        G --> F["FAISS index and embeddings"]
-    end
+[![Staging architecture showing both public entry points, EC2, private RDS and external integrations](docs/architecture/deployment.png)](docs/architecture/deployment.png)
 
-    API --> DB[("PostgreSQL · Amazon RDS")]
-    W --> DB
-    G --> L["Groq model API"]
-    API --> O["Google Identity"]
-    API --> M["SMTP email"]
-    EC2 --> C["CloudWatch Logs"]
-    C --> S["CloudWatch alarms and SNS email"]
-```
+Click the diagram to open the full-size image.
 
-**Request path.** The browser submits to FastAPI. The API validates the session and the log, reserves an allowance and persists the job. The worker claims jobs from the database, streams stage events into job state, and saves completed incident data. The browser polls the job status independently of the history view.
+| Boundary | Responsibilities |
+| --- | --- |
+| Browser and public entry | Serve the workspace over the AWS HTTPS origin or through Vercel. Submit logs and poll job status independently of the report currently open. |
+| EC2 application runtime | FastAPI handles validation, authentication, account usage, job submission, and report export. The embedded worker imports the model and retrieval stack when it starts executing a job. |
+| PostgreSQL on RDS | Store accounts, quota counters, jobs, progress events, and reports. The worker claims jobs and writes results through the same persistence layer as the API. |
+| Model and retrieval | LangGraph runs the investigation. Investigators use a local FAISS index for historical context and send scoped inputs to the configured Groq model. |
+| External integrations | Google Identity supports sign-in, SMTP delivers account codes, and CloudWatch and SNS handle operational logs and alerts. |
 
-**Deployment path.** AWS hosts the API, worker and database. Vercel exposes another public entry for the app and forwards traffic to AWS. Both public URLs rely on staging being online. In local development, Compose runs the API and worker together and mounts the SQLite database directory. A separate worker process is supported when sharing an appropriate database.
+Local Compose uses the same application and embedded worker with a mounted SQLite database. A standalone worker process is available for a split deployment with a shared database. Both public URLs rely on the single staging stack, so the EC2 runtime and RDS database must be reachable for signed-in workflows.
+
+## Job lifecycle and failure handling
+
+| State or event | What the application does |
+| --- | --- |
+| Submit | Validate the log and session. Reserve quota and insert the job together. A replay of the same idempotency key and payload returns the existing job. Reusing the key with a different payload returns a conflict. |
+| Queued to running | The worker claims a queued row with a conditional update. The browser can keep polling while the user reads an earlier incident. |
+| Progress and recovery | The worker records stage events and heartbeats. Recovery logic can requeue stale work or finalize an outstanding cancellation. |
+| Cancel or fail | A queued job can be cancelled immediately. A running job observes cancellation at execution checkpoints. The API retains the job outcome for status polling. |
+| Complete | The completion update and incident insert run in one database transaction. The report becomes available in account history, with export formats generated from the saved result. |
+
+The browser makes its own sidebar entry as soon as submission starts. The persistent record begins when the API accepts the job. [Database implementation](db/database.py) · [Worker implementation](services/analysis_worker.py)
 
 ## How the investigation works
 
-```mermaid
-flowchart TD
-    A["Validated log"] --> B["Triage and investigation planning"]
-    B --> D{"Anomaly detected?"}
-    D -->|No| N["Finish with triage result"]
-    D -->|Yes| R["Dynamic investigation routing"]
-    R --> I1["Investigator · angle 1"]
-    R --> I2["Investigator · angle 2"]
-    R --> I3["Investigator · additional angles"]
-    I1 --> J["Aggregate findings"]
-    I2 --> J
-    I3 --> J
-    J --> K["Suggest remediation and checks"]
-    K --> P["Write report"]
-```
+[![Investigation workflow showing triage, the no-anomaly branch, parallel investigators and final report](docs/architecture/investigation.png)](docs/architecture/investigation.png)
 
 | Stage | Work performed | Why it exists |
 | --- | --- | --- |
@@ -114,6 +101,17 @@ flowchart TD
 | Report writing | Create a structured incident result and render shareable formats from stored data. | Readers can inspect the same findings across the workspace and exports. |
 
 Confidence indicators are evidence-based model judgments. Treat them as review cues. If evidence is missing, use the report to decide what to measure or inspect next.
+
+### What a report helps establish
+
+| Report output | Checkout example |
+| --- | --- |
+| Observation | The database pool reached its configured limit before acquisition timeouts and a rise in HTTP 503s. |
+| Working hypothesis | Slow queries or long-lived transactions could be holding connections. |
+| Missing evidence | Query latency, pool wait duration over time, and transaction or lock data are needed to distinguish the possibilities. |
+| Verification step | Align query and transaction telemetry with the timeout window, then check whether pool wait and HTTP errors fall after a validated corrective change. |
+
+These rows illustrate the sample investigation. Each real report depends on the submitted logs, retrieval context, and model output.
 
 ## Technology and design decisions
 
@@ -131,6 +129,15 @@ Confidence indicators are evidence-based model judgments. Treat them as review c
 | Tailscale HTTPS, Vercel, AWS EC2 and RDS | Public access and staging compute and storage. |
 | CloudWatch and SNS | Centralized application logs and staging infrastructure alerts. |
 | GitHub Actions, GHCR and systemd | CI verification, version-tag image publishing and a CI-gated staging rollout. |
+
+### Engineering trade-offs
+
+| Decision | Benefit | Operating cost |
+| --- | --- | --- |
+| Database-backed queue | Jobs, quotas and report writes can share transactional boundaries. Local development needs only SQLite. | Job claiming and browser polling put additional load on the database. Monitor queue wait and execution time separately. |
+| Evidence-driven fan-out | Each investigator works on a focused angle. Independent checks can finish in parallel. | Broader plans increase model calls and token usage. Compare workload sizes with the load runner. |
+| Embedded staging worker | Compose manages a single application service on EC2 and the worker can share the runtime image. | Application rollouts briefly affect availability. A standalone worker is available for deployments that need separate scaling. |
+| Stored report results | Reopening and exporting a report uses the stored result. Users can revisit an investigation without running the model again. | Reports describe the submitted evidence at analysis time. Fresh telemetry requires a fresh investigation. |
 
 ## Security and reliability
 
@@ -201,7 +208,7 @@ git diff --check
 
 - **API and persistence.** The test suite covers authentication, guardrails, the analysis worker, database behavior, PostgreSQL integration and report export.
 - **Workflow behavior.** Routing, scaling, model retries, retrieval caching and telemetry each have automated coverage. Live model tests are opt-in with `RUN_LIVE_LLM_TESTS=1` and a real model key.
-- **Deployment evidence.** The public [CI run history](https://github.com/Snipy19/faultquorum/actions/workflows/ci.yml) shows checks for individual revisions. The tests also exercise staging release and rollback logic.
+- **Deployment evidence.** The linked run covers the revision that shipped the daily quota lock. The repository also includes deploy and rollback tests. [Application CI run](https://github.com/Snipy19/faultquorum/actions/runs/52391450172) · [Staging CD tests](tests/test_staging_cd.py)
 - **Reproducible benchmarks.** The local load runner targets 1, 10, 25, 50 and 100 investigators by default. It records queue and execution timing, provider token usage when available, and sampled memory. These are test targets. Run the benchmark on a specified host and commit before drawing capacity conclusions. See the [benchmark workflow](benchmarks/README.md).
 
 ## Project layout
