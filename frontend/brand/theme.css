@@ -118,6 +118,13 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
     margin-bottom: 10px; padding: 16px; overflow-wrap: anywhere;
 }
 .incident-item:hover, .incident-item.active { border-color: #317cca; background: #10284b }
+#analysisEntry[hidden] { display: none }
+#analysisEntry { border-color: #3779bf; margin-bottom: 14px }
+#analysisEntry .incident-time, #analysisEntry .incident-snippet { display: block }
+.analysis-entry-status {
+    display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 6px;
+    color: #9deaff; background: #123455; font-size: 12px; font-weight: 700;
+}
 .incident-time { font-size: 11px; margin-bottom: 8px }
 .incident-snippet { font-size: 13px; line-height: 1.5 }
 .incident-conf { padding: 3px 9px; margin-top: 10px }
@@ -313,6 +320,11 @@ body :is(button, input, select, .eyebrow, .input-label, .sidebar-title, .auth-bo
 .log-upload { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px }
 .log-upload label { font-size: 14px; font-weight: 700 }
 .log-upload input[type=file] { width: auto; max-width: 100%; font-size: 14px }
+.log-upload input[type=file]::file-selector-button {
+    margin-right: 12px; padding: 8px 12px; border: 1px solid #609aff; border-radius: 7px;
+    color: #fff; background: #245bc5; font: inherit; font-weight: 700; cursor: pointer;
+}
+.log-upload input[type=file]::file-selector-button:hover { background: #326fdf }
 .log-upload small, #logFileStatus { flex-basis: 100%; color: var(--dim); overflow-wrap: anywhere }
 #logFileStatus:empty { display: none }
 .analysis-spinner { display: none }

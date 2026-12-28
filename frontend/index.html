@@ -216,9 +216,14 @@
 
     <div class="sidebar" id="history" tabindex="-1">
         <div class="sidebar-title">
-            <span>Past Incidents</span>
+            <span>Incidents</span>
             <button class="refresh-btn" onclick="loadIncidentList()">Refresh</button>
         </div>
+        <button type="button" id="analysisEntry" class="incident-item" hidden>
+            <span class="incident-time">Current analysis</span>
+            <span id="analysisEntrySnippet" class="incident-snippet"></span>
+            <span id="analysisEntryStatus" class="analysis-entry-status" role="status"></span>
+        </button>
         <div id="incidentList"><div class="empty-sidebar">Loading...</div></div>
     </div>
 
@@ -322,6 +327,10 @@
     let activeIncidentId = null;
     let activeJobId = null;
     let pendingSubmission = null;
+    let completedAnalysisId = null;
+    let analysisError = "";
+    let incidentDetailRequest = 0;
+    let incidentListRequest = 0;
 
     // Remove tokens left by pre-cookie versions of the UI. Current browser
     // sessions are authenticated only by the HttpOnly cookie.
@@ -483,15 +492,58 @@
 
     // ---------- SIDEBAR ----------
 
+    const analysisEntry = document.getElementById("analysisEntry");
+
+    function updateAnalysisEntry(status, snippet) {
+        if (snippet !== undefined) document.getElementById("analysisEntrySnippet").textContent = snippet;
+        const statusLabel = document.getElementById("analysisEntryStatus");
+        if (statusLabel.textContent !== status) statusLabel.textContent = status;
+        analysisEntry.hidden = false;
+        analysisEntry.classList.toggle("active", !activeIncidentId);
+    }
+
+    function focusWorkspace() {
+        if (!matchMedia("(max-width: 800px)").matches) return;
+        const heading = document.getElementById("pageTitle");
+        heading.focus({preventScroll: true});
+        heading.scrollIntoView({block: "start"});
+    }
+
+    function showAnalysisWorkspace() {
+        activeIncidentId = null;
+        incidentDetailRequest++;
+        document.getElementById("pageTitle").textContent = "New Incident Analysis";
+        document.getElementById("inputPanel").style.display = "block";
+        document.getElementById("resultBox").style.display = "none";
+        const error = document.getElementById("errorMsg");
+        error.textContent = analysisError;
+        error.style.display = analysisError ? "block" : "none";
+        analysisEntry.classList.add("active");
+        document.querySelectorAll("#incidentList .active").forEach(item => item.classList.remove("active"));
+    }
+
+    analysisEntry.onclick = () => {
+        if (completedAnalysisId) loadIncidentDetail(completedAnalysisId);
+        else showAnalysisWorkspace();
+        focusWorkspace();
+    };
+
     async function loadIncidentList() {
         const listEl = document.getElementById("incidentList");
+        const requestId = ++incidentListRequest;
         try {
             const res = await authFetch(`${API_BASE}/incidents`, { headers: authHeaders() });
             if (handleAuthError(res)) return;
+            if (!res.ok) throw new Error("Could not load incidents");
             const incidents = await res.json();
+            if (requestId !== incidentListRequest) return;
+            if (completedAnalysisId && incidents.some(incident => incident.id === completedAnalysisId)) {
+                analysisEntry.hidden = true;
+                completedAnalysisId = null;
+            }
 
             if (incidents.length === 0) {
-                listEl.innerHTML = '<div class="empty-sidebar">No incidents yet. Run your first analysis.</div>';
+                listEl.innerHTML = analysisEntry.hidden ? '<div class="empty-sidebar">No incidents yet. Run your first analysis.</div>' : "";
                 return;
             }
 
@@ -509,21 +561,20 @@
                 `;
                 div.onclick = () => {
                     loadIncidentDetail(inc.id);
-                    if (matchMedia("(max-width: 800px)").matches) {
-                        const heading = document.getElementById("pageTitle");
-                        heading.focus({preventScroll: true});
-                        heading.scrollIntoView({block: "start"});
-                    }
+                    focusWorkspace();
                 };
                 listEl.appendChild(div);
             });
         } catch (err) {
+            if (requestId !== incidentListRequest) return;
             listEl.innerHTML = '<div class="empty-sidebar">Could not load incidents.</div>';
         }
     }
 
     async function loadIncidentDetail(id) {
         activeIncidentId = id;
+        const requestId = ++incidentDetailRequest;
+        analysisEntry.classList.remove("active");
         document.getElementById("pageTitle").textContent = "Past Incident";
         document.getElementById("errorMsg").style.display = "none";
         document.getElementById("resultBox").style.display = "none";
@@ -531,21 +582,30 @@
         document.getElementById("newBtnTop").style.display = "inline-block";
 
         try {
-            const res = await authFetch(`${API_BASE}/incidents/${id}`, { headers: authHeaders() });
+            const res = await authFetch(`${API_BASE}/incidents/${encodeURIComponent(id)}`, { headers: authHeaders() });
             if (handleAuthError(res)) return;
+            if (!res.ok) throw new Error("Could not load this incident");
             const data = await res.json();
+            if (requestId !== incidentDetailRequest) return;
             renderResult(data);
             loadIncidentList();
         } catch (err) {
-            document.getElementById("inputPanel").style.display = "block";
-            document.getElementById("pageTitle").textContent = "New Incident Analysis";
+            if (requestId !== incidentDetailRequest) return;
+            showAnalysisWorkspace();
             document.getElementById("errorMsg").textContent = "Could not load this incident.";
             document.getElementById("errorMsg").style.display = "block";
         }
     }
 
     function resetToNew() {
-        activeIncidentId = null;
+        showAnalysisWorkspace();
+        if (document.getElementById("analyzeBtn").disabled) {
+            focusWorkspace();
+            return;
+        }
+        completedAnalysisId = null;
+        analysisError = "";
+        analysisEntry.hidden = true;
         pendingSubmission = null;
         document.getElementById("loadingMsg").style.display = "none";
         document.getElementById("progressPanel").style.display = "none";
@@ -601,7 +661,9 @@
         const progressPanel = document.getElementById("progressPanel");
         const progressList = document.getElementById("progressList");
         const cancelButton = document.getElementById("cancelAnalysisBtn");
+        if (btn.disabled) return;
 
+        analysisError = "";
         errorMsg.style.display = "none";
         planLink.hidden = true;
         resultBox.style.display = "none";
@@ -634,6 +696,8 @@
         loading.style.display = "inline";
         progressPanel.style.display = "block";
         progressList.innerHTML = "";
+        completedAnalysisId = null;
+        updateAnalysisEntry("Submitting…", logText.length > 85 ? logText.slice(0, 85) + "…" : logText);
 
         const payload = {
             raw_log: logText,
@@ -666,6 +730,7 @@
             }
             const queued = await response.json();
             activeJobId = queued.job_id;
+            updateAnalysisEntry("Queued");
             cancelButton.disabled = false;
             cancelButton.style.display = "inline-block";
             let seenEvents = 0;
@@ -680,6 +745,7 @@
                 if (!statusResponse.ok) throw new Error(`Job status returned ${statusResponse.status}`);
 
                 const job = await statusResponse.json();
+                if (job.status === "running") updateAnalysisEntry(job.cancel_requested ? "Cancelling…" : "Analyzing…");
                 const events = Array.isArray(job.events) ? job.events : [];
                 events.slice(seenEvents).forEach(event => {
                     if (!event.message) return;
@@ -696,6 +762,7 @@
                 }
                 if (job.status === "cancelled") {
                     pendingSubmission = null;
+                    updateAnalysisEntry("Cancelled");
                     loading.textContent = "Analysis cancelled. No incident was saved.";
                     completed = true;
                     continue;
@@ -707,22 +774,11 @@
                 if (job.status === "completed") {
                     const incidentId = job.result && job.result.incident_id;
                     if (!incidentId) throw new Error("The worker completed without an incident id");
-                    const incidentResponse = await authFetch(
-                        `${API_BASE}/incidents/${encodeURIComponent(incidentId)}`,
-                        { headers: authHeaders() }
-                    );
-                    if (handleAuthError(incidentResponse)) return;
-                    if (!incidentResponse.ok) throw new Error(`Incident returned ${incidentResponse.status}`);
-                    const incident = await incidentResponse.json();
-                    activeIncidentId = incident.id;
-                    renderResult(incident);
-                    document.getElementById("resultBox").scrollIntoView({
-                        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-                        block: "start"
-                    });
+                    completedAnalysisId = incidentId;
+                    updateAnalysisEntry("Report ready");
                     pendingSubmission = null;
-                    loadIncidentList();
-                    document.getElementById("newBtnTop").style.display = "inline-block";
+                    if (!activeIncidentId) await loadIncidentDetail(incidentId);
+                    else loadIncidentList();
                     completed = true;
                     continue;
                 }
@@ -731,8 +787,12 @@
             }
 
         } catch (err) {
-            errorMsg.textContent = err.message;
-            errorMsg.style.display = "block";
+            if (!completedAnalysisId) updateAnalysisEntry("Needs attention");
+            analysisError = err.message;
+            if (!activeIncidentId) {
+                errorMsg.textContent = analysisError;
+                errorMsg.style.display = "block";
+            }
         } finally {
             activeJobId = null;
             cancelButton.style.display = "none";
