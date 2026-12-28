@@ -13,7 +13,7 @@ async function api(path, options) {
     const response = await fetch(path, { cache: "no-store", ...options });
     const data = await response.json();
     if (!response.ok) {
-        const message = typeof data.detail === "string" ? data.detail : "Check the form and try again.";
+        const message = formatAuthError(data.detail, "Check the form and try again.");
         const error = new Error(message);
         error.status = response.status;
         throw error;

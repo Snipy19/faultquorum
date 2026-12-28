@@ -62,6 +62,7 @@
 </style>
 <link rel="stylesheet" href="/ui/brand/theme.css">
 <script defer src="/ui/brand/trace.js"></script>
+<script defer src="/ui/auth-errors.js"></script>
 </head>
 <body class="access">
 <!-- Authentication supports local credentials and Google Identity Services.
@@ -200,9 +201,10 @@
             if (!response.ok) {
                 if (mode === "login" && [401, 422].includes(response.status)) {
                     createAccountHint.hidden = false;
-                    throw new Error("Could not sign in. Check your username and password.");
+                    const fallback = "Could not sign in. Check your username and password.";
+                    throw new Error(response.status === 422 ? formatAuthError(data.detail, fallback) : fallback);
                 }
-                throw new Error(typeof data.detail === "string" ? data.detail : "Check your form details and try again.");
+                throw new Error(formatAuthError(data.detail, "Check your form details and try again."));
             }
 
             if (mode === "signup") {
