@@ -232,6 +232,14 @@
         <div class="page-title" id="pageTitle" tabindex="-1">New Incident Analysis</div>
         <div class="page-subtitle">Analyze logs to identify the root cause and recommended fix.</div></div>
 
+        <aside class="analysis-allowance" id="analysisAllowance" hidden>
+            <div role="status">
+                <strong id="analysisAllowanceTitle"></strong>
+                <p id="analysisAllowanceDetail"></p>
+            </div>
+            <a href="account.html#pricing">View pricing</a>
+        </aside>
+
         <div class="input-panel" id="inputPanel">
             <label class="input-label" for="logInput">Log Input</label>
             <div class="log-upload">
@@ -265,7 +273,6 @@
                 <div class="progress-title">Live pipeline activity</div>
                 <ul class="progress-list" id="progressList"></ul>
             </div>
-            <a id="analysisPlanLink" class="logout-btn" href="account.html#pricing" hidden>View plans</a>
         </div>
         <div class="error-msg" id="errorMsg" role="alert"></div>
 
@@ -449,6 +456,31 @@
         return false;
     }
 
+    let allowanceRequest = 0;
+
+    async function refreshAnalysisAllowance() {
+        const request = ++allowanceRequest;
+        try {
+            const response = await authFetch(`${API_BASE}/account/analysis-usage`);
+            if (!response.ok) return;
+            const { limit, remaining } = await response.json();
+            if (request !== allowanceRequest) return;
+            const notice = document.getElementById("analysisAllowance");
+            if (remaining === 0 || remaining === 1) {
+                document.getElementById("analysisAllowanceTitle").textContent = remaining === 1
+                    ? "1 analysis left today"
+                    : "Daily analysis limit reached";
+                document.getElementById("analysisAllowanceDetail").textContent =
+                    `The Free plan includes ${limit} analyses per day and resets at 00:00 UTC. Paid plans are coming soon.`;
+                notice.hidden = false;
+            } else {
+                notice.hidden = true;
+            }
+        } catch {
+            // The quota endpoint is advisory here. Submissions enforce the limit on the server.
+        }
+    }
+
     // ---------- HELPERS ----------
 
     function confidenceClass(score) {
@@ -617,7 +649,7 @@
         document.getElementById("logFile").value = "";
         document.getElementById("logFileStatus").textContent = "";
         document.getElementById("errorMsg").style.display = "none";
-        document.getElementById("analysisPlanLink").hidden = true;
+        refreshAnalysisAllowance();
         document.getElementById("downloadMsg").style.display = "none";
         document.getElementById("deleteIncidentBtn").style.display = "none";
         loadIncidentList();
@@ -656,7 +688,6 @@
         const label = document.getElementById("analyzeLabel");
         const loading = document.getElementById("loadingMsg");
         const errorMsg = document.getElementById("errorMsg");
-        const planLink = document.getElementById("analysisPlanLink");
         const resultBox = document.getElementById("resultBox");
         const progressPanel = document.getElementById("progressPanel");
         const progressList = document.getElementById("progressList");
@@ -665,7 +696,6 @@
 
         analysisError = "";
         errorMsg.style.display = "none";
-        planLink.hidden = true;
         resultBox.style.display = "none";
 
         const invalid = loggingInputError(logText);
@@ -718,7 +748,7 @@
             if (handleAuthError(response)) return;
             if (!response.ok) {
                 const failure = await response.json().catch(() => ({}));
-                if (response.status === 429) planLink.hidden = false;
+                if (response.status === 429) refreshAnalysisAllowance();
                 if (typeof failure.detail === "string") throw new Error(failure.detail);
                 if (response.status === 422) {
                     const tooLong = Array.isArray(failure.detail) && failure.detail.some(
@@ -731,6 +761,7 @@
             const queued = await response.json();
             activeJobId = queued.job_id;
             updateAnalysisEntry("Queued");
+            refreshAnalysisAllowance();
             cancelButton.disabled = false;
             cancelButton.style.display = "inline-block";
             let seenEvents = 0;
@@ -922,6 +953,8 @@
     document.getElementById("logInput").addEventListener("input", updateSecurityWarning);
     document.getElementById("logFile").addEventListener("change", loadLogFile);
     loadIncidentList();
+    refreshAnalysisAllowance();
+    window.addEventListener("focus", refreshAnalysisAllowance);
     authFetch(`${API_BASE}/auth/session`)
         .then(response => response.ok ? response.json() : null)
         .then(session => {

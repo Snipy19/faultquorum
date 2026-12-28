@@ -137,6 +137,22 @@ a:hover, .toggle-row a:hover, #toggleLink:hover { color: var(--ice) }
 .input-panel > label::before { content: ">_"; color: var(--ice); margin-right: 10px; font: bold 15px monospace }
 .input-panel select { text-transform: none; letter-spacing: normal; font-size: 14px; max-width: 100% }
 .analysis-options label { max-width: 100% }
+.analysis-allowance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-bottom: 16px;
+    padding: 14px 18px;
+    border: 1px solid #355f8d;
+    border-radius: 12px;
+    background: #102541;
+    font-size: 14px;
+}
+.analysis-allowance[hidden] { display: none }
+.analysis-allowance p { margin: 4px 0 0; color: var(--dim) }
+.analysis-allowance a { color: var(--ice); font-weight: 700; text-underline-offset: 3px }
 .action-row { flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 20px; margin-top: 24px }
 #analyzeBtn::after { content: "\2192"; margin-left: 10px }
 .result, .error-msg, .admin li { overflow-wrap: anywhere }
