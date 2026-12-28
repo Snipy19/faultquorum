@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from jose import jwt
 
 import db.database as database
 
@@ -436,6 +437,7 @@ def test_login_attempts_are_rate_limited(api_client: TestClient):
 
 def test_browser_auth_uses_httponly_cookie_and_logout_clears_it(api_client: TestClient):
     """The browser session works without exposing the JWT to JavaScript."""
+    assert 'data-fq-launch href="/ui/login.html"' in api_client.get("/landing").text
     response = verify_account(api_client, "cookieuser", "cookie@example.com")
 
     assert response.status_code == 200
@@ -443,6 +445,18 @@ def test_browser_auth_uses_httponly_cookie_and_logout_clears_it(api_client: Test
     assert "access_token=" in cookie
     assert "HttpOnly" in cookie
     assert "SameSite=lax" in cookie
+    assert "Max-Age=604800" in cookie
+
+    browser_claims = jwt.get_unverified_claims(response.cookies["access_token"])
+    api_claims = jwt.get_unverified_claims(response.json()["access_token"])
+    assert browser_claims["exp"] - api_claims["exp"] == pytest.approx(6 * 86400, abs=1)
+
+    landing = api_client.get("/landing")
+    assert 'href="/ui/index.html"' in landing.text
+    assert "no-store" in landing.headers["cache-control"]
+    login_page = api_client.get("/ui/login.html", follow_redirects=False)
+    assert login_page.status_code == 303
+    assert login_page.headers["location"] == "/ui/index.html"
 
     protected = api_client.get("/incidents")
     assert protected.status_code == 200
@@ -451,6 +465,8 @@ def test_browser_auth_uses_httponly_cookie_and_logout_clears_it(api_client: Test
     assert signed_out.status_code == 200
     assert 'access_token=""' in signed_out.headers["set-cookie"]
     assert api_client.get("/incidents").status_code == 401
+    assert api_client.get("/ui/login.html", follow_redirects=False).status_code == 200
+    assert 'data-fq-launch href="/ui/login.html"' in api_client.get("/landing").text
 
 
 def test_account_rename_preserves_session_and_invalidates_previous_recovery(api_client):

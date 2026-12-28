@@ -27,6 +27,7 @@ if not SECRET_KEY:
     )
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 24
+BROWSER_SESSION_HOURS = 7 * 24
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -39,10 +40,16 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
-def create_access_token(user_id: str, username: str, *, admin_google_email: str | None = None) -> str:
+def create_access_token(
+    user_id: str,
+    username: str,
+    *,
+    admin_google_email: str | None = None,
+    expires_in_hours: int = TOKEN_EXPIRE_HOURS,
+) -> str:
     # Use an explicit UTC timezone so token expiry remains correct across
     # machines and avoids the deprecated naive-UTC datetime API.
-    expire = datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRE_HOURS)
+    expire = datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)
     payload = {"sub": user_id, "username": username, "exp": expire}
     if admin_google_email:
         payload["admin_google_email"] = admin_google_email

@@ -24,7 +24,7 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, Field
@@ -53,6 +53,7 @@ from auth import (
     create_access_token,
     decode_access_token,
     TOKEN_EXPIRE_HOURS,
+    BROWSER_SESSION_HOURS,
 )
 from utils.email_helper import send_otp_email
 from utils.report_export import build_markdown, build_text, build_pdf
@@ -209,18 +210,35 @@ app.add_middleware(
 # Serve the frontend from the same origin as the API in local and container
 # deployments. This keeps Google OAuth on the configured localhost origin and
 # avoids frontend/API port mismatches during development.
+def has_browser_session(request: Request) -> bool:
+    token = request.cookies.get("access_token")
+    return bool(token and decode_access_token(token))
+
+
+@app.get("/ui/login.html", include_in_schema=False)
+def login_page(request: Request):
+    headers = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+    if has_browser_session(request):
+        return RedirectResponse("/ui/index.html", status_code=303, headers=headers)
+    return FileResponse("frontend/login.html", headers=headers)
+
+
 app.mount("/ui", StaticFiles(directory="frontend", html=True), name="frontend")
 app.mount("/assets", StaticFiles(directory="showcase/public/assets"), name="showcase-assets")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login", auto_error=False)
 
 
-def _set_auth_cookie(response: Response, token: str) -> None:
-    """Issue a browser session cookie without removing API bearer tokens."""
+def _set_auth_cookie(
+    response: Response, user_id: str, username: str, *, admin_google_email: str | None = None
+) -> None:
+    hours = TOKEN_EXPIRE_HOURS if admin_google_email else BROWSER_SESSION_HOURS
     response.set_cookie(
         key="access_token",
-        value=token,
-        max_age=TOKEN_EXPIRE_HOURS * 60 * 60,
+        value=create_access_token(
+            user_id, username, admin_google_email=admin_google_email, expires_in_hours=hours
+        ),
+        max_age=hours * 60 * 60,
         httponly=True,
         secure=environment() == "production",
         samesite="lax",
@@ -541,7 +559,7 @@ def verify_signup_code(request: SignupVerifyRequest, response: Response, http_re
     if result == "conflict":
         raise HTTPException(409, "Username or email already registered.")
     token = create_access_token(user_id, record["username"])
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(response, user_id, record["username"])
     return {"access_token": token, "token_type": "bearer", "username": record["username"]}
 
 
@@ -553,7 +571,7 @@ def login(request: LoginRequest, response: Response, http_request: Request):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
 
     token = create_access_token(user["id"], user["username"])
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(response, user["id"], user["username"])
     return {"access_token": token, "token_type": "bearer", "username": user["username"]}
 
 
@@ -623,7 +641,7 @@ def google_login(request: GoogleLoginRequest, response: Response, http_request: 
     configured = configured_admin_email()
     admin_email = configured if email.casefold() == configured else None
     token = create_access_token(user_id, username, admin_google_email=admin_email)
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(response, user_id, username, admin_google_email=admin_email)
     return {"access_token": token, "token_type": "bearer", "username": username}
 
 
@@ -746,13 +764,13 @@ def change_account_password(request: NewPasswordRequest, user: dict = Depends(ge
 @app.get("/")
 def home_page(request: Request, response: Response):
     if "text/html" in request.headers.get("accept", "").lower():
-        return landing_page()
+        return landing_page(request)
     response.headers["Vary"] = "Accept"
     return {"status": "ok", "message": "FaultQuorum API is running"}
 
 
 @app.get("/landing", include_in_schema=False)
-def landing_page():
+def landing_page(request: Request):
     page = Path("showcase/public/index.html").read_text(encoding="utf-8")
     page = page.replace(
         "</head>",
@@ -760,7 +778,9 @@ def landing_page():
         '<script defer src="/ui/brand/intro.js" data-launch></script>\n</head>',
         1,
     ).replace('href="https://faultquorum-app.vercel.app/ui/login.html"', 'href="/ui/login.html"', 1)
-    return HTMLResponse(page, headers={"Cache-Control": "no-store", "Vary": "Accept"})
+    if has_browser_session(request):
+        page = page.replace('data-fq-launch href="/ui/login.html"', 'href="/ui/index.html"', 1)
+    return HTMLResponse(page, headers={"Cache-Control": "private, no-store", "Vary": "Accept, Cookie"})
 
 
 @app.get("/health/live")
