@@ -418,7 +418,7 @@
                 throw new Error("Choose a plain text log. Extract compressed logs before uploading.");
             }
             const bytes = new Uint8Array(await file.arrayBuffer());
-            if (input.files[0] !== file) return;
+            if (input.disabled || input.files[0] !== file) return;
             const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
                 : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
             let text;
@@ -457,27 +457,52 @@
     }
 
     let allowanceRequest = 0;
+    let allowanceTimer;
+    let quotaExhausted = false;
+
+    function setQuotaExhausted(exhausted) {
+        quotaExhausted = exhausted;
+        document.getElementById("logInput").disabled = exhausted;
+        document.getElementById("logFile").disabled = exhausted;
+        const button = document.getElementById("analyzeBtn");
+        button.disabled = exhausted || button.hasAttribute("aria-busy");
+    }
 
     async function refreshAnalysisAllowance() {
         const request = ++allowanceRequest;
+        clearTimeout(allowanceTimer);
+        let retryDelay = 30000;
         try {
             const response = await authFetch(`${API_BASE}/account/analysis-usage`);
             if (!response.ok) return;
-            const { limit, remaining } = await response.json();
+            const { limit, remaining, resets_at } = await response.json();
             if (request !== allowanceRequest) return;
+            setQuotaExhausted(remaining === 0);
+            const resetAt = new Date(resets_at);
+            const hasResetTime = Number.isFinite(resetAt.getTime());
+            if (hasResetTime && resetAt.getTime() > Date.now()) {
+                retryDelay = resetAt.getTime() - Date.now() + 1000;
+            }
             const notice = document.getElementById("analysisAllowance");
             if (remaining === 0 || remaining === 1) {
                 document.getElementById("analysisAllowanceTitle").textContent = remaining === 1
                     ? "1 analysis left today"
                     : "Daily analysis limit reached";
                 document.getElementById("analysisAllowanceDetail").textContent =
-                    `The Free plan includes ${limit} analyses per day and resets at 00:00 UTC. Paid plans are coming soon.`;
+                    remaining === 0
+                        ? `Log entry and file upload reopen at ${hasResetTime ? resetAt.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + " local time" : "00:00 UTC"}. Paid plans are coming soon.`
+                        : `The Free plan includes ${limit} analyses per day and resets at 00:00 UTC. Paid plans are coming soon.`;
                 notice.hidden = false;
             } else {
                 notice.hidden = true;
             }
+            return remaining === 0;
         } catch {
-            // The quota endpoint is advisory here. Submissions enforce the limit on the server.
+            // Keep the last known quota state if the request fails.
+        } finally {
+            if (request === allowanceRequest && quotaExhausted) {
+                allowanceTimer = setTimeout(refreshAnalysisAllowance, retryDelay);
+            }
         }
     }
 
@@ -631,7 +656,7 @@
 
     function resetToNew() {
         showAnalysisWorkspace();
-        if (document.getElementById("analyzeBtn").disabled) {
+        if (document.getElementById("analyzeBtn").hasAttribute("aria-busy")) {
             focusWorkspace();
             return;
         }
@@ -748,7 +773,14 @@
             if (handleAuthError(response)) return;
             if (!response.ok) {
                 const failure = await response.json().catch(() => ({}));
-                if (response.status === 429) refreshAnalysisAllowance();
+                if (response.status === 429) {
+                    setQuotaExhausted(true);
+                    if (await refreshAnalysisAllowance()) {
+                        analysisEntry.hidden = true;
+                        progressPanel.style.display = "none";
+                        return;
+                    }
+                }
                 if (typeof failure.detail === "string") throw new Error(failure.detail);
                 if (response.status === 422) {
                     const tooLong = Array.isArray(failure.detail) && failure.detail.some(
@@ -761,7 +793,7 @@
             const queued = await response.json();
             activeJobId = queued.job_id;
             updateAnalysisEntry("Queued");
-            refreshAnalysisAllowance();
+            await refreshAnalysisAllowance();
             cancelButton.disabled = false;
             cancelButton.style.display = "inline-block";
             let seenEvents = 0;
@@ -829,7 +861,7 @@
             cancelButton.style.display = "none";
             btn.removeAttribute("aria-busy");
             label.textContent = "Run Analysis";
-            btn.disabled = false;
+            btn.disabled = quotaExhausted;
             if (loading.textContent !== "Analysis cancelled. No incident was saved.") loading.style.display = "none";
         }
     }
