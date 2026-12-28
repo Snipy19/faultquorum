@@ -5,14 +5,19 @@
     const key = "fq.intro.seen";
     const mark = new URL("intro.png", script.src);
 
-    function play() {
-        if (!window.HTMLDialogElement || document.querySelector(".fq-intro[open]")) return;
+    function play(next) {
+        if (!window.HTMLDialogElement || reduced.matches && !preview) {
+            next?.();
+            return;
+        }
+        if (document.querySelector(".fq-intro[open]")) return;
         if (!preview) {
             try {
-                if (sessionStorage.getItem(key)) return;
+                if (!next && sessionStorage.getItem(key)) return;
                 sessionStorage.setItem(key, "1");
-            } catch { return; }
-            if (reduced.matches) return;
+            } catch {
+                if (!next) return;
+            }
         }
 
         const scene = document.createElement("dialog");
@@ -38,9 +43,19 @@
         scene.onclose = () => {
             clearTimeout(timer);
             scene.remove();
+            next?.();
         };
     }
 
-    if (preview) document.getElementById("replay").onclick = play;
-    play();
+    if (script.hasAttribute("data-launch")) {
+        const link = document.querySelector("[data-fq-launch]");
+        link?.addEventListener("click", event => {
+            if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            play(() => location.assign(link.href));
+        });
+    } else {
+        if (preview) document.getElementById("replay").onclick = () => play();
+        play();
+    }
 })();

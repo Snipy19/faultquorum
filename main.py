@@ -22,7 +22,9 @@ from urllib.parse import urlsplit
 from ipaddress import ip_address
 from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from pathlib import Path
+
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, Field
@@ -208,6 +210,7 @@ app.add_middleware(
 # deployments. This keeps Google OAuth on the configured localhost origin and
 # avoids frontend/API port mismatches during development.
 app.mount("/ui", StaticFiles(directory="frontend", html=True), name="frontend")
+app.mount("/assets", StaticFiles(directory="showcase/public/assets"), name="showcase-assets")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login", auto_error=False)
 
@@ -741,11 +744,23 @@ def change_account_password(request: NewPasswordRequest, user: dict = Depends(ge
 # ---------- HEALTH CHECK ----------
 
 @app.get("/")
-def login_page(request: Request, response: Response):
+def home_page(request: Request, response: Response):
     if "text/html" in request.headers.get("accept", "").lower():
-        return FileResponse("frontend/login.html", headers={"Cache-Control": "no-store", "Vary": "Accept"})
+        return landing_page()
     response.headers["Vary"] = "Accept"
     return {"status": "ok", "message": "FaultQuorum API is running"}
+
+
+@app.get("/landing", include_in_schema=False)
+def landing_page():
+    page = Path("showcase/public/index.html").read_text(encoding="utf-8")
+    page = page.replace(
+        "</head>",
+        '<link rel="stylesheet" href="/ui/brand/intro.css">\n'
+        '<script defer src="/ui/brand/intro.js" data-launch></script>\n</head>',
+        1,
+    ).replace('href="https://faultquorum-app.vercel.app/ui/login.html"', 'href="/ui/login.html"', 1)
+    return HTMLResponse(page, headers={"Cache-Control": "no-store", "Vary": "Accept"})
 
 
 @app.get("/health/live")

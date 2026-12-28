@@ -67,7 +67,9 @@ def test_health_endpoint_is_public(api_client: TestClient):
     browser_response = api_client.get("/", headers={"Accept": "text/html"})
     assert browser_response.status_code == 200
     assert browser_response.headers["content-type"].startswith("text/html")
-    assert "/ui/brand/intro.js" in browser_response.text
+    assert 'data-fq-launch href="/ui/login.html"' in browser_response.text
+    assert 'src="/ui/brand/intro.js" data-launch' in browser_response.text
+    assert api_client.get("/assets/showcase.css").status_code == 200
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"

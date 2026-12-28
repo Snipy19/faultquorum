@@ -21,6 +21,7 @@ COPY agents ./agents
 COPY db/database.py ./db/database.py
 COPY services ./services
 COPY frontend ./frontend
+COPY showcase/public ./showcase/public
 COPY utils ./utils
 COPY vectorstore ./vectorstore
 # The prebuilt FAISS index is all the runtime retriever needs. Raw datasets

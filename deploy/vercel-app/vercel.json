@@ -8,7 +8,7 @@
     ] }
   ],
   "rewrites": [
-    { "source": "/", "destination": "https://faultquorum.tail8e3087.ts.net/ui/login.html" },
+    { "source": "/", "destination": "https://faultquorum.tail8e3087.ts.net/landing" },
     { "source": "/:path*", "destination": "https://faultquorum.tail8e3087.ts.net/:path*" }
   ]
 }
