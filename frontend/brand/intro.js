@@ -22,6 +22,7 @@
 
         const scene = document.createElement("dialog");
         scene.className = "fq-intro";
+        if (next) scene.classList.add("fq-intro-launch");
         scene.setAttribute("aria-label", "FaultQuorum intro");
         scene.innerHTML = `
           <div class="fq-stage">
@@ -32,19 +33,34 @@
             <strong>FaultQuorum</strong>
             <span>Made by <b>Dhruvvv</b></span>
           </div>`;
-        const exit = () => scene.close();
+        let leaving = false;
+        const exit = () => {
+            if (!next) {
+                scene.close();
+            } else if (!leaving) {
+                leaving = true;
+                next();
+            }
+        };
         const logo = scene.querySelector("img");
         logo.onerror = exit;
         logo.src = mark;
         scene.addEventListener("cancel", event => event.preventDefault());
         document.body.append(scene);
+        if (next) document.body.classList.add("fq-launching");
         scene.showModal();
         const timer = setTimeout(exit, 2950);
-        scene.onclose = () => {
+        function cleanup() {
             clearTimeout(timer);
             scene.remove();
-            next?.();
-        };
+            document.body.classList.remove("fq-launching");
+            window.removeEventListener("pageshow", restore);
+        }
+        function restore(event) {
+            if (event.persisted) cleanup();
+        }
+        scene.onclose = cleanup;
+        if (next) window.addEventListener("pageshow", restore);
     }
 
     if (script.hasAttribute("data-launch")) {

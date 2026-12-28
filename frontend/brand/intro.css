@@ -17,6 +17,9 @@
     animation: fq-exit .48s 2.4s ease-in both;
 }
 .fq-intro::backdrop { background: transparent }
+.fq-intro.fq-intro-launch[open] { animation: none }
+.fq-intro-launch .fq-stage { animation: fq-exit .48s 2.4s ease-in both }
+.fq-launching > :not(.fq-intro) { visibility: hidden }
 .fq-intro::before {
     content: "";
     position: absolute;
